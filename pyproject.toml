@@ -28,6 +28,7 @@ module-root = "."
 dev = [
     "autopep8>=2.3.2",
     "flake8>=7.4.1",
+    "flake8-docstrings>=1.7.0",
     "mypy>=2.3.1",
     "pre-commit>=4.6.2",
 ]

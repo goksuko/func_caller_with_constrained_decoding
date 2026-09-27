@@ -1,3 +1,5 @@
+"""Remove generated Python cache directories from the project."""
+
 from pathlib import Path
 import shutil
 
@@ -6,6 +8,7 @@ CACHE_DIRECTORIES = {"__pycache__", ".mypy_cache", ".pytest_cache"}
 
 
 def main() -> None:
+    """Remove all known Python cache directories below the project root."""
     project_root = Path(__file__).resolve().parent.parent
     removed_count = 0
 

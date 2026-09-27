@@ -1,3 +1,5 @@
+"""Enable running the application with ``python -m src``."""
+
 from . import main
 
 
