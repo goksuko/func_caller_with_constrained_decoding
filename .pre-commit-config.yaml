@@ -1,9 +1,18 @@
+exclude: ^llm_sdk/
+
 repos:
   - repo: local
     hooks:
       - id: clean-caches
         name: Clean Python caches
         entry: python scripts/clean_caches.py
+        language: system
+        pass_filenames: false
+        stages: [pre-commit]
+
+      - id: mypy
+        name: Type-check Python files with mypy
+        entry: uv run mypy src
         language: system
         pass_filenames: false
         stages: [pre-commit]

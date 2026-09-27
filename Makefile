@@ -27,11 +27,22 @@ install:
 
 run:
 	$(call print_blue,Running the application)
-	$(UV_PY) -m app
+	$(UV_PY) -m src
 
 debug:
 	$(call print_blue,Running the application in debug mode)
-	$(UV_PY) -m pdb -m app
+	$(UV_PY) -m pdb -m src
+
+cache:
+	$(call print_blue,Clearing LLM cache)
+	rm -rf $(LLM_CACHE)
+
+pre-commit:
+	$(call print_blue,Running pre-commit hooks)
+	uv run mypy $(SRCS_DIR)
+	uv run flake8 $(SRCS_DIR)
+	uv run autopep8 --recursive --in-place --aggressive $(SRCS_DIR)
+	uv run pre-commit validate-config
 
 clean:
 	$(call print_yellow,Cleaning up)
@@ -57,4 +68,4 @@ all: install run
 re: fclean all
 	$(call print_blue,Rebuild complete)
 
-.PHONY: all clean fclean re install run debug lint lint-strict
+.PHONY: all clean fclean re install run debug lint lint-strict cache pre-commit

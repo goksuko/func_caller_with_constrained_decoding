@@ -8,22 +8,26 @@ authors = [
 ]
 requires-python = ">=3.10"
 dependencies = [
+    "numpy>=2.2.6",
     "pydantic>=2.13.5",
 ]
 
 [project.scripts]
-app = "app:main"
-func-caller-with-constrained-decoding = "app:main"
+src = "src:main"
+func-caller-with-constrained-decoding = "src:main"
 
 [build-system]
 requires = ["uv_build>=0.12.19,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = "app"
+module-name = "src"
+module-root = "."
 
 [dependency-groups]
 dev = [
+    "autopep8>=2.3.2",
     "flake8>=7.4.1",
+    "mypy>=2.3.1",
     "pre-commit>=4.6.2",
 ]

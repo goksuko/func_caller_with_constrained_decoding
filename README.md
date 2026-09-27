@@ -53,12 +53,17 @@ git remote add origin https://github.com/goksuko/func_caller_with_constrained_de
 git push -u origin main
 ```
 
+I found out that I need to add numpy. Solution:
+
+```bash
+uv add numpy
+```
 
 ## Commands I used
 
-uv run python -m app
-uv sync; uv run python -m app
+uv run python -m src
+uv sync; uv run python -m src
 make run
-uv run app
+uv run src
 uv run func-caller-with-constrained-decoding
 uv run pre-commit install
