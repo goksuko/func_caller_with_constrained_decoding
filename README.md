@@ -61,3 +61,4 @@ uv sync; uv run python -m app
 make run
 uv run app
 uv run func-caller-with-constrained-decoding
+uv run pre-commit install
