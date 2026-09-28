@@ -61,9 +61,12 @@ uv add numpy
 
 ## Commands I used
 
+```bash
 uv run python -m src
 uv sync; uv run python -m src
 make run
 uv run src
 uv run func-caller-with-constrained-decoding
 uv run pre-commit install
+uv run pre-commit run --all-files
+```

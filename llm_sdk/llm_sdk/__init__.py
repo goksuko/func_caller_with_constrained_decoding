@@ -2,6 +2,9 @@
 # ABOUTME: Provides Small_LLM_Model class for loading and running causal
 # language models.
 
+# Large Language Model (LLM) Software Development Kit (SDK) for local
+# model inference.
+
 import time
 from typing import Tuple
 

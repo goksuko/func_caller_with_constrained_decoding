@@ -1,7 +1,6 @@
 
-"""Application entry point for constrained function calling."""
+"""Constrained function-calling application package."""
 
+from .cli import main, parse_arguments
 
-def main() -> None:
-    """Run the application."""
-    print("Hello from func-caller-with-constrained-decoding!")
+__all__ = ["main", "parse_arguments"]
