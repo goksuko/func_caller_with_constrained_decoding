@@ -1,13 +1,13 @@
 """Validated input models for the application."""
 
-from pydantic import BaseModel, ConfigDict
+from argparse import Namespace
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Attribute(BaseModel):
     """Describe an attribute of a function parameter or return value."""
 
     model_config = ConfigDict(strict=True)
-
     type: str
 
 
@@ -15,7 +15,6 @@ class FuncDef(BaseModel):
     """Describe a callable function and its parameter definitions."""
 
     model_config = ConfigDict(strict=True)
-
     name: str
     description: str
     parameters: dict[str, Attribute]
@@ -26,5 +25,12 @@ class InputFile(BaseModel):
     """Describe one natural-language function-calling prompt."""
 
     model_config = ConfigDict(strict=True)
-
     prompt: str
+
+
+class DataStore(BaseModel):
+    """Represent the data of the application."""
+    model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
+    arguments: Namespace = Field(default_factory=Namespace)
+    inputs: list[InputFile] = Field(default_factory=list)
+    function_definitions: list[FuncDef] = Field(default_factory=list)

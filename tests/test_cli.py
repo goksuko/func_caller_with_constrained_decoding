@@ -1,5 +1,7 @@
 """Tests for the application command-line interface."""
 
+import re
+
 from src import main, parse_arguments
 
 
@@ -9,7 +11,10 @@ def test_parse_arguments_uses_default_paths() -> None:
 
     assert arguments.functions_definition == "data/input/functions_definition.json"
     assert arguments.input == "data/input/function_calling_tests.json"
-    assert arguments.output == "data/output/function_calls.json"
+    assert re.fullmatch(
+        r"data/output/function_calls_\d{8}_\d{6}\.json",
+        arguments.output,
+    )
 
 
 def test_parse_arguments_accepts_custom_paths() -> None:

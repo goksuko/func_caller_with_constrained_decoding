@@ -1,6 +1,8 @@
 
 """Constrained function-calling application package."""
 
-from .cli import main, parse_arguments
+from .cli import parse_args_and_load_inputs, parse_arguments
 
-__all__ = ["main", "parse_arguments"]
+main = parse_args_and_load_inputs
+
+__all__ = ["main", "parse_args_and_load_inputs", "parse_arguments"]

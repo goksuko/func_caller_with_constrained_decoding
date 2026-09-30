@@ -6,7 +6,7 @@ import sys
 RESET = "\033[0m"
 LEVEL_COLORS = {
     logging.DEBUG: "\033[36m",
-    logging.INFO: "\033[32m",
+    logging.INFO: "\033[0m",
     logging.WARNING: "\033[33m",
     logging.ERROR: "\033[31m",
     logging.CRITICAL: "\033[35m",
@@ -31,7 +31,8 @@ class ColoredFormatter(logging.Formatter):
             use_colors: Whether ANSI color codes should be included.
         """
         super().__init__(
-            fmt="%(asctime)s %(levelname)s %(name)s %(funcName)s: %(message)s",
+            fmt="%(asctime)s %(levelname)s %(filename)s:%(lineno)d"
+            " => %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
         self.use_colors = use_colors

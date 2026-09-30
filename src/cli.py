@@ -3,22 +3,24 @@
 import argparse
 import logging
 from collections.abc import Sequence
+from datetime import datetime
 from pathlib import Path
 
 from .logging_config import LOG_LEVELS, configure_logging
 from .parser import load_function_definitions, load_inputs
+from .models import DataStore
 
 logger = logging.getLogger(__name__)
 
 
 def print_welcome_message(arguments: argparse.Namespace) -> None:
     """Print a welcome message with the parsed arguments."""
-    logger.info(
-        "Welcome to world of constrained decoding!"
-        f"\nFunction definitions: {arguments.functions_definition}"
-        f"\nInput: {arguments.input}"
-        f"\nOutput: {arguments.output}"
-    )
+    print("=============================================")
+    print("Welcome to the world of constrained decoding!")
+    print("=============================================")
+    logger.info(f"Function definitions @ {arguments.functions_definition}")
+    logger.info(f"Input                @ {arguments.input}")
+    logger.info(f"Output               @ {arguments.output}")
 
 
 def parse_arguments(args: Sequence[str] | None = None) -> argparse.Namespace:
@@ -31,6 +33,7 @@ def parse_arguments(args: Sequence[str] | None = None) -> argparse.Namespace:
     Returns:
         The parsed function-definition, input, and output paths.
     """
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     parser = argparse.ArgumentParser(
         description="Run constrained function calling tests."
     )
@@ -46,7 +49,7 @@ def parse_arguments(args: Sequence[str] | None = None) -> argparse.Namespace:
     )
     parser.add_argument(
         "--output",
-        default="data/output/function_calls.json",
+        default=f"data/output/function_calls_{timestamp}.json",
         help="Path where generated function calls will be written.",
     )
     parser.add_argument(
@@ -60,7 +63,9 @@ def parse_arguments(args: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(args)
 
 
-def main(args: Sequence[str] | None = None) -> int:
+def parse_args_and_load_inputs(
+    programDB: DataStore, args: Sequence[str] | None = None
+) -> int:
     """Run the application."""
     configure_logging("INFO")
     try:
@@ -71,12 +76,18 @@ def main(args: Sequence[str] | None = None) -> int:
         function_definitions = load_function_definitions(
             Path(arguments.functions_definition)
         )
+        logger.debug("Loaded function definitions from %s",
+                     arguments.functions_definition)
         inputs = load_inputs(Path(arguments.input))
+        logger.debug("Loaded inputs from %s", arguments.input)
         logger.info(
-            "Loaded %d function definitions and %d input prompts",
+            "Loaded < %d > function definitions and < %d > input prompts",
             len(function_definitions),
             len(inputs),
         )
+        programDB.arguments = arguments
+        programDB.function_definitions = function_definitions
+        programDB.inputs = inputs
         return 0
     except Exception as error:
         logger.error("Failed to initialize: %s", error)
