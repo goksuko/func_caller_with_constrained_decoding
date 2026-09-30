@@ -3,8 +3,10 @@
 import argparse
 import logging
 from collections.abc import Sequence
+from pathlib import Path
 
 from .logging_config import LOG_LEVELS, configure_logging
+from .parser import load_function_definitions, load_inputs
 
 logger = logging.getLogger(__name__)
 
@@ -66,7 +68,16 @@ def main(args: Sequence[str] | None = None) -> int:
         configure_logging(arguments.logging_level)
         logger.debug("Logging configured at %s level", arguments.logging_level)
         print_welcome_message(arguments)
+        function_definitions = load_function_definitions(
+            Path(arguments.functions_definition)
+        )
+        inputs = load_inputs(Path(arguments.input))
+        logger.info(
+            "Loaded %d function definitions and %d input prompts",
+            len(function_definitions),
+            len(inputs),
+        )
         return 0
     except Exception as error:
-        logger.error("Failed to initialize: %s", error, exc_info=True)
+        logger.error("Failed to initialize: %s", error)
         return 1
