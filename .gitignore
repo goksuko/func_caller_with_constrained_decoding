@@ -17,3 +17,6 @@ wheels/
 
 # Environment variables
 .env
+
+# output files
+data/output/
