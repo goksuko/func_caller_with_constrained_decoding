@@ -51,12 +51,22 @@ def build_prompt(prompt: str, function_definitions: list[FuncDef]) -> str:
         }
         for definition in function_definitions
     ]
+    example_putput = {
+        "prompt": "example prompt",
+        "name": "example_function",
+        "parameters": {
+            name: attribute.type
+            for name, attribute in function_definitions[0].parameters.items()}
+    }
     return (
-        "Choose the function that fulfills the request. Return exactly one "
-        "JSON object and no other text. The object must contain exactly these "
+        "You will get a prompt. You have a list of available functions."
+        "Find the most appropriate function "
+        "for the given prompt and return it as a JSON object "
+        "and no other text. The object must contain exactly these "
         "keys: prompt, name, parameters. Use the original request as prompt. "
         f"Available functions: {json.dumps(definitions)}\n"
         f"Request: {prompt}"
+        f"Example output: {json.dumps(example_putput)}\n"
     )
 
 
@@ -126,20 +136,33 @@ def from_prompt_to_func(
     """
     response = translate_to_llm(
         model, prompt, function_definitions)
-    return validate_json(
-        llm_json_to_valid_json(response), prompt, function_definitions
-    )
+    value = llm_json_to_valid_json(response)
+    logger.debug("Generated value: %s", value)
+    try:
+        to_return = validate_json(value, prompt, function_definitions)
+    except ValueError as e:
+        logger.error("Validation failed: %s", e)
+        return {}
+    return to_return
 
 
 def super_intelligence_on_job(
         model: Small_LLM_Model, programDB: DataStore) -> list[dict[str, Any]]:
     """Generate function calls for all prompts in the data store."""
-    results = [
-        from_prompt_to_func(
+    results = []
+
+    for item in programDB.inputs:
+        result = from_prompt_to_func(
             model, item.prompt, programDB.function_definitions
         )
-        for item in programDB.inputs
-    ]
+        if result:
+            results.append(result)
+            logger.debug(
+                "Successfully generated for prompt: %s", item.prompt)
+            logger.debug("Generated function call: %s", result)
+        else:
+            logger.error(
+                "Failed to generate function call for prompt: %s", item.prompt)
     return results
 
 
@@ -156,6 +179,11 @@ def run_application(programDB: DataStore) -> int:
         logger.info(
             f"{len(results)} result{'s' if len(results) != 1 else ''} written"
             f" into the {output_file}")
+        if len(results) != len(programDB.inputs):
+            logger.warning(
+                "%d prompts are missed (out of %d)",
+                len(programDB.inputs) - len(results), len(programDB.inputs)
+            )
         return 0
     except Exception:
         logger.exception("Application failed")
