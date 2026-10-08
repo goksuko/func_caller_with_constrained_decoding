@@ -2,6 +2,7 @@
 
 from argparse import Namespace
 from pydantic import BaseModel, ConfigDict, Field
+from typing import Any
 
 
 class Attribute(BaseModel):
@@ -21,16 +22,26 @@ class FuncDef(BaseModel):
     returns: Attribute
 
 
-class InputFile(BaseModel):
+class PromptInput(BaseModel):
     """Describe one natural-language function-calling prompt."""
 
     model_config = ConfigDict(strict=True)
     prompt: str
 
 
+class PromptDef(BaseModel):
+    """Describe a prompt definition."""
+
+    model_config = ConfigDict(strict=True)
+    prompt: str
+    function: FuncDef
+    parameters: dict[str, Any] = Field(default_factory=dict)
+
+
 class DataStore(BaseModel):
     """Represent the data of the application."""
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
     arguments: Namespace = Field(default_factory=Namespace)
-    inputs: list[InputFile] = Field(default_factory=list)
+    inputs: list[PromptInput] = Field(default_factory=list)
     function_definitions: list[FuncDef] = Field(default_factory=list)
+    prompts: list[PromptDef] = Field(default_factory=list)

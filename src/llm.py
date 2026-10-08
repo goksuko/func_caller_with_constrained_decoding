@@ -5,8 +5,7 @@ from pathlib import Path
 from typing import Any
 
 from .cli import logger
-from .models import DataStore
-from .models import FuncDef
+from .models import DataStore, FuncDef, PromptInput
 from llm_sdk import Small_LLM_Model
 
 
@@ -29,60 +28,6 @@ def load_model() -> Small_LLM_Model:
         return Small_LLM_Model(trust_remote_code=False)
     except Exception as error:
         raise RuntimeError("Failed to load the LLM model") from error
-
-
-def translate_to_llm(model: Small_LLM_Model, prompt: str,
-                     function_definitions: list[FuncDef]) -> str:
-    """Build the model prompt for one natural-language request."""
-    # implement
-    return build_prompt(prompt, function_definitions)
-
-
-def build_prompt(prompt: str, function_definitions: list[FuncDef]) -> str:
-    """Build a prompt that constrains the model to the required JSON shape."""
-    definitions = [
-        {
-            "name": definition.name,
-            "description": definition.description,
-            "parameters": {
-                name: attribute.type
-                for name, attribute in definition.parameters.items()
-            },
-        }
-        for definition in function_definitions
-    ]
-    example_putput = {
-        "prompt": "example prompt",
-        "name": "example_function",
-        "parameters": {
-            name: attribute.type
-            for name, attribute in function_definitions[0].parameters.items()}
-    }
-    return (
-        "You will get a prompt. You have a list of available functions."
-        "Find the most appropriate function "
-        "for the given prompt and return it as a JSON object "
-        "and no other text. The object must contain exactly these "
-        "keys: prompt, name, parameters. Use the original request as prompt. "
-        f"Available functions: {json.dumps(definitions)}\n"
-        f"Request: {prompt}"
-        f"Example output: {json.dumps(example_putput)}\n"
-    )
-
-
-def llm_json_to_valid_json(text: str) -> dict[str, Any]:
-    """Extract the first JSON object from model output."""
-    decoder = json.JSONDecoder()
-    for index, character in enumerate(text):
-        if character != "{":
-            continue
-        try:
-            value, _ = decoder.raw_decode(text[index:])
-        except json.JSONDecodeError:
-            continue
-        if isinstance(value, dict):
-            return value
-    raise ValueError("Model did not return a JSON object")
 
 
 def validate_json(
@@ -127,19 +72,60 @@ def validate_json(
 
 def from_prompt_to_func(
     model: Small_LLM_Model,
-    prompt: str,
+    promptObject: PromptInput,
     function_definitions: list[FuncDef],
+) -> str:
+    """Generate the function name from the prompt."""
+    # Implement
+    return function_definitions[0].name if function_definitions else ""
+
+
+def from_prompt_to_params(
+    model: Small_LLM_Model,
+    promptObject: PromptInput,
+    function: FuncDef,
+) -> dict[str, Any]:
+    """Generate the function parameters from the prompt."""
+    # Implement
+    return {}
+
+
+def model_on_job(
+    model: Small_LLM_Model,
+    promptObject: PromptInput,
+    func_defs: list[FuncDef],
 ) -> dict[str, Any]:
     """Generate and validate a function call.
 
     The generated call corresponds to one natural-language prompt.
     """
-    response = translate_to_llm(
-        model, prompt, function_definitions)
-    value = llm_json_to_valid_json(response)
-    logger.debug("Generated value: %s", value)
+    logger.debug("Processing prompt: %s", promptObject.prompt)
+    gen_func_name = from_prompt_to_func(
+        model, promptObject, func_defs
+    )
+    logger.debug("Generated function name: %s", gen_func_name)
+    generated_func = next(
+        (item for item in func_defs if item.name == gen_func_name),
+        None,
+    )
+    if generated_func is None:
+        logger.error("Generated function not found: %s", gen_func_name)
+        return {}
+    generated_parameters = from_prompt_to_params(
+        model, promptObject, generated_func
+    )
+    logger.debug("Generated parameters: %s", generated_parameters)
+
+    value = {
+        "prompt": promptObject.prompt,
+        "name": generated_func.name,
+        "parameters": generated_parameters,
+    }
+
     try:
-        to_return = validate_json(value, prompt, function_definitions)
+        to_return = validate_json(
+            value, promptObject.prompt, func_defs)
+        logger.debug("-------------------------------------")
     except ValueError as e:
         logger.error("Validation failed: %s", e)
         return {}
@@ -151,18 +137,19 @@ def super_intelligence_on_job(
     """Generate function calls for all prompts in the data store."""
     results = []
 
-    for item in programDB.inputs:
-        result = from_prompt_to_func(
-            model, item.prompt, programDB.function_definitions
+    for promptInput in programDB.inputs:
+        result = model_on_job(
+            model, promptInput, programDB.function_definitions
         )
         if result:
             results.append(result)
             logger.debug(
-                "Successfully generated for prompt: %s", item.prompt)
+                "Successfully generated for prompt: %s", promptInput.prompt)
             logger.debug("Generated function call: %s", result)
         else:
             logger.error(
-                "Failed to generate function call for prompt: %s", item.prompt)
+                "Failed to generate function call for prompt:"
+                " %s", promptInput.prompt)
     return results
 
 

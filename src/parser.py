@@ -2,7 +2,7 @@
 
 from pathlib import Path
 from pydantic import TypeAdapter
-from .models import FuncDef, InputFile
+from .models import FuncDef, PromptInput
 
 
 def load_function_definitions(path: Path) -> list[FuncDef]:
@@ -22,7 +22,7 @@ def load_function_definitions(path: Path) -> list[FuncDef]:
     return TypeAdapter(list[FuncDef]).validate_json(path.read_bytes())
 
 
-def load_inputs(path: Path) -> list[InputFile]:
+def load_inputs(path: Path) -> list[PromptInput]:
     """Load and validate function-calling prompts from a JSON file.
 
     Args:
@@ -36,4 +36,4 @@ def load_inputs(path: Path) -> list[InputFile]:
         OSError: If the file cannot be read.
         ValueError: If the JSON content does not match the expected schema.
     """
-    return TypeAdapter(list[InputFile]).validate_json(path.read_bytes())
+    return TypeAdapter(list[PromptInput]).validate_json(path.read_bytes())
