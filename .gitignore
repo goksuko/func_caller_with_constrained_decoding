@@ -20,3 +20,6 @@ wheels/
 
 # output files
 data/output/
+
+# VSCode settings
+.vscode/

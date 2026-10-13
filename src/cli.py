@@ -6,14 +6,14 @@ from collections.abc import Sequence
 from datetime import datetime
 from pathlib import Path
 
-from .logging_config import LOG_LEVELS, configure_logging
-from .parser import load_function_definitions, load_inputs
+from .logging_config import LOG_LEVELS, _configure_logging
 from .models import DataStore
+from .parser import load_function_definitions, load_inputs
 
 logger = logging.getLogger(__name__)
 
 
-def print_welcome_message(arguments: argparse.Namespace) -> None:
+def _print_welcome_message(arguments: argparse.Namespace) -> None:
     """Print a welcome message with the parsed arguments."""
     print("=============================================")
     print("Welcome to the world of constrained decoding!")
@@ -67,12 +67,12 @@ def parse_args_and_load_inputs(
     programDB: DataStore, args: Sequence[str] | None = None
 ) -> int:
     """Run the application."""
-    configure_logging("INFO")
+    _configure_logging("INFO")
     try:
         arguments = parse_arguments(args)
-        configure_logging(arguments.logging_level)
+        _configure_logging(arguments.logging_level)
         logger.debug("Logging configured at %s level", arguments.logging_level)
-        print_welcome_message(arguments)
+        _print_welcome_message(arguments)
         function_definitions = load_function_definitions(
             Path(arguments.functions_definition)
         )

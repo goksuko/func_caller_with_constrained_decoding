@@ -70,3 +70,29 @@ uv run func-caller-with-constrained-decoding
 uv run pre-commit install
 uv run pre-commit run --all-files
 ```
+
+## I added isort in the prehook by the commands below
+
+```bash
+uv add --dev isort
+uv run pre-commit install
+uv run pre-commit run --all-files
+```
+
+#### added inside .pre-commit-config.yaml
+
+```bash
+  - repo: https://github.com/pycqa/isort
+    rev: 6.0.1
+    hooks:
+      - id: isort
+        name: Sort imports with isort
+```
+
+##### and then run
+
+```bash
+uv sync
+uv run pre-commit install
+uv run pre-commit run --all-files
+```

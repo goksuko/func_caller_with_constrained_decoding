@@ -47,7 +47,7 @@ class ColoredFormatter(logging.Formatter):
         return f"{color}{message}{RESET}" if color else message
 
 
-def configure_logging(level: str) -> None:
+def _configure_logging(level: str) -> None:
     """Configure application logging at the requested level.
 
     Args:

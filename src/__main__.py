@@ -4,7 +4,7 @@ from argparse import Namespace
 from collections.abc import Sequence
 
 from .cli import parse_args_and_load_inputs
-from .llm import run_application
+from .llm import _run_application
 from .models import DataStore
 
 
@@ -17,7 +17,7 @@ def main(args: Sequence[str] | None = None) -> int:
     )
     if parse_args_and_load_inputs(programDB, args):
         return 1
-    return run_application(programDB)
+    return _run_application(programDB)
 
 
 if __name__ == "__main__":

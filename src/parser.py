@@ -1,7 +1,9 @@
 """Load and validate application JSON input files."""
 
 from pathlib import Path
+
 from pydantic import TypeAdapter
+
 from .models import FuncDef, PromptInput
 
 

@@ -31,11 +31,19 @@ llm-sdk = { path = "llm_sdk" }
 [tool.mypy]
 mypy_path = "llm_sdk"
 
+[tool.black]
+line-length = 79
+
+[tool.isort]
+profile = "black"
+line_length = 79
+
 [dependency-groups]
 dev = [
     "autopep8>=2.3.2",
     "flake8>=7.4.1",
     "flake8-docstrings>=1.7.0",
+    "isort>=9.0.2",
     "mypy>=2.3.1",
     "pre-commit>=4.6.2",
     "pytest>=9.1.1",

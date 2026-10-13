@@ -1,8 +1,9 @@
 """Validated input models for the application."""
 
 from argparse import Namespace
-from pydantic import BaseModel, ConfigDict, Field
 from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
 
 
 class Attribute(BaseModel):

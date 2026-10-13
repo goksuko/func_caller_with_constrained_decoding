@@ -4,12 +4,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from .cli import logger
-from .models import DataStore, FuncDef, PromptInput
 from llm_sdk import Small_LLM_Model
 
+from .cli import logger
+from .generators import from_prompt_to_func
+from .models import DataStore, FuncDef, PromptInput
 
-def write_into(results: list[dict[str, Any]], output_file: str) -> None:
+
+def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
     """Writes the given results into the specified output file."""
     try:
         output_path = Path(output_file)
@@ -22,7 +24,7 @@ def write_into(results: list[dict[str, Any]], output_file: str) -> None:
         ) from error
 
 
-def load_model() -> Small_LLM_Model:
+def _load_model() -> Small_LLM_Model:
     """Loads and returns the Small_LLM_Model instance."""
     try:
         return Small_LLM_Model(trust_remote_code=False)
@@ -30,7 +32,7 @@ def load_model() -> Small_LLM_Model:
         raise RuntimeError("Failed to load the LLM model") from error
 
 
-def validate_json(
+def _validate_json(
     value: dict[str, Any],
     prompt: str,
     function_definitions: list[FuncDef],
@@ -70,17 +72,7 @@ def validate_json(
     return value
 
 
-def from_prompt_to_func(
-    model: Small_LLM_Model,
-    promptObject: PromptInput,
-    function_definitions: list[FuncDef],
-) -> str:
-    """Generate the function name from the prompt."""
-    # Implement
-    return function_definitions[0].name if function_definitions else ""
-
-
-def from_prompt_to_params(
+def _from_prompt_to_params(
     model: Small_LLM_Model,
     promptObject: PromptInput,
     function: FuncDef,
@@ -90,7 +82,7 @@ def from_prompt_to_params(
     return {}
 
 
-def model_on_job(
+def _model_on_job(
     model: Small_LLM_Model,
     promptObject: PromptInput,
     func_defs: list[FuncDef],
@@ -111,7 +103,7 @@ def model_on_job(
     if generated_func is None:
         logger.error("Generated function not found: %s", gen_func_name)
         return {}
-    generated_parameters = from_prompt_to_params(
+    generated_parameters = _from_prompt_to_params(
         model, promptObject, generated_func
     )
     logger.debug("Generated parameters: %s", generated_parameters)
@@ -123,7 +115,7 @@ def model_on_job(
     }
 
     try:
-        to_return = validate_json(
+        to_return = _validate_json(
             value, promptObject.prompt, func_defs)
         logger.debug("-------------------------------------")
     except ValueError as e:
@@ -132,13 +124,13 @@ def model_on_job(
     return to_return
 
 
-def super_intelligence_on_job(
+def _super_intelligence_on_job(
         model: Small_LLM_Model, programDB: DataStore) -> list[dict[str, Any]]:
     """Generate function calls for all prompts in the data store."""
     results = []
 
     for promptInput in programDB.inputs:
-        result = model_on_job(
+        result = _model_on_job(
             model, promptInput, programDB.function_definitions
         )
         if result:
@@ -153,16 +145,16 @@ def super_intelligence_on_job(
     return results
 
 
-def run_application(programDB: DataStore) -> int:
+def _run_application(programDB: DataStore) -> int:
     """Runs the LLM application using the provided DataStore."""
     try:
-        model = load_model()
+        model = _load_model()
         logger.debug("Model is loaded")
-        results = super_intelligence_on_job(model, programDB)
+        results = _super_intelligence_on_job(model, programDB)
         logger.debug(
             f"{len(results)} result{'s' if len(results) != 1 else ''} found")
         output_file = programDB.arguments.output
-        write_into(results, output_file)
+        _write_into(results, output_file)
         logger.info(
             f"{len(results)} result{'s' if len(results) != 1 else ''} written"
             f" into the {output_file}")
