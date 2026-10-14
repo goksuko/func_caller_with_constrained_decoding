@@ -15,12 +15,13 @@ logger = logging.getLogger(__name__)
 
 def _print_welcome_message(arguments: argparse.Namespace) -> None:
     """Print a welcome message with the parsed arguments."""
-    print("=============================================")
+    print("=========================================================")
     print("Welcome to the world of constrained decoding!")
-    print("=============================================")
+    print("=========================================================")
     logger.info(f"Function definitions @ {arguments.functions_definition}")
     logger.info(f"Input                @ {arguments.input}")
     logger.info(f"Output               @ {arguments.output}")
+    logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
 
 
 def parse_arguments(args: Sequence[str] | None = None) -> argparse.Namespace:
@@ -76,8 +77,10 @@ def parse_args_and_load_inputs(
         function_definitions = load_function_definitions(
             Path(arguments.functions_definition)
         )
-        logger.debug("Loaded function definitions from %s",
-                     arguments.functions_definition)
+        logger.debug(
+            "Loaded function definitions from %s",
+            arguments.functions_definition,
+        )
         inputs = load_inputs(Path(arguments.input))
         logger.debug("Loaded inputs from %s", arguments.input)
         logger.info(
@@ -85,6 +88,7 @@ def parse_args_and_load_inputs(
             len(function_definitions),
             len(inputs),
         )
+        logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
         programDB.arguments = arguments
         programDB.function_definitions = function_definitions
         programDB.inputs = inputs

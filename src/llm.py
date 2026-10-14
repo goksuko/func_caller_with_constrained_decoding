@@ -2,12 +2,13 @@
 
 import json
 from pathlib import Path
+from time import sleep
 from typing import Any
 
 from llm_sdk import Small_LLM_Model
 
 from .cli import logger
-from .generators import from_prompt_to_func
+from .generators import from_prompt_to_func, from_prompt_to_params
 from .models import DataStore, FuncDef, PromptInput
 
 
@@ -19,9 +20,7 @@ def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
         with output_path.open("w", encoding="utf-8") as output:
             json.dump(results, output, indent=2, ensure_ascii=False)
     except OSError as error:
-        raise OSError(
-            f"Failed to write results to {output_file!r}"
-        ) from error
+        raise OSError(f"Failed to write results to {output_file!r}") from error
 
 
 def _load_model() -> Small_LLM_Model:
@@ -65,21 +64,11 @@ def _validate_json(
         if attribute.type == "string" and not isinstance(parameter, str):
             raise ValueError(f"Parameter {name} must be a string")
         if attribute.type == "number" and (
-            not isinstance(parameter, (int, float)
-                           ) or isinstance(parameter, bool)
+            not isinstance(parameter, (int, float))
+            or isinstance(parameter, bool)
         ):
             raise ValueError(f"Parameter {name} must be a number")
     return value
-
-
-def _from_prompt_to_params(
-    model: Small_LLM_Model,
-    promptObject: PromptInput,
-    function: FuncDef,
-) -> dict[str, Any]:
-    """Generate the function parameters from the prompt."""
-    # Implement
-    return {}
 
 
 def _model_on_job(
@@ -91,11 +80,11 @@ def _model_on_job(
 
     The generated call corresponds to one natural-language prompt.
     """
-    logger.debug("Processing prompt: %s", promptObject.prompt)
-    gen_func_name = from_prompt_to_func(
-        model, promptObject, func_defs
-    )
-    logger.debug("Generated function name: %s", gen_func_name)
+    logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
+    logger.info("Processing prompt: %s", promptObject.prompt)
+    logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
+    gen_func_name = from_prompt_to_func(model, promptObject, func_defs)
+    logger.info("Generated function name =====> %s <=====", gen_func_name)
     generated_func = next(
         (item for item in func_defs if item.name == gen_func_name),
         None,
@@ -103,9 +92,13 @@ def _model_on_job(
     if generated_func is None:
         logger.error("Generated function not found: %s", gen_func_name)
         return {}
-    generated_parameters = _from_prompt_to_params(
-        model, promptObject, generated_func
-    )
+    try:
+        generated_parameters = from_prompt_to_params(
+            model, promptObject, generated_func
+        )
+    except (RuntimeError, ValueError) as error:
+        logger.error("Parameter generation failed: %s", error)
+        return {}
     logger.debug("Generated parameters: %s", generated_parameters)
 
     value = {
@@ -115,8 +108,7 @@ def _model_on_job(
     }
 
     try:
-        to_return = _validate_json(
-            value, promptObject.prompt, func_defs)
+        to_return = _validate_json(value, promptObject.prompt, func_defs)
         logger.debug("-------------------------------------")
     except ValueError as e:
         logger.error("Validation failed: %s", e)
@@ -125,7 +117,8 @@ def _model_on_job(
 
 
 def _super_intelligence_on_job(
-        model: Small_LLM_Model, programDB: DataStore) -> list[dict[str, Any]]:
+    model: Small_LLM_Model, programDB: DataStore
+) -> list[dict[str, Any]]:
     """Generate function calls for all prompts in the data store."""
     results = []
 
@@ -136,12 +129,15 @@ def _super_intelligence_on_job(
         if result:
             results.append(result)
             logger.debug(
-                "Successfully generated for prompt: %s", promptInput.prompt)
+                "Successfully generated for prompt: %s", promptInput.prompt
+            )
             logger.debug("Generated function call: %s", result)
         else:
             logger.error(
-                "Failed to generate function call for prompt:"
-                " %s", promptInput.prompt)
+                "Failed to generate function call for prompt:" " %s",
+                promptInput.prompt,
+            )
+        sleep(2)
     return results
 
 
@@ -152,16 +148,19 @@ def _run_application(programDB: DataStore) -> int:
         logger.debug("Model is loaded")
         results = _super_intelligence_on_job(model, programDB)
         logger.debug(
-            f"{len(results)} result{'s' if len(results) != 1 else ''} found")
+            f"{len(results)} result{'s' if len(results) != 1 else ''} found"
+        )
         output_file = programDB.arguments.output
         _write_into(results, output_file)
         logger.info(
             f"{len(results)} result{'s' if len(results) != 1 else ''} written"
-            f" into the {output_file}")
+            f" into the {output_file}"
+        )
         if len(results) != len(programDB.inputs):
             logger.warning(
                 "%d prompts are missed (out of %d)",
-                len(programDB.inputs) - len(results), len(programDB.inputs)
+                len(programDB.inputs) - len(results),
+                len(programDB.inputs),
             )
         return 0
     except Exception:

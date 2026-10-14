@@ -1,14 +1,18 @@
 """Generate function selections and parameter values from prompts."""
 
 import json
+from typing import Any, Optional
 
 from llm_sdk import Small_LLM_Model
 
 from .cli import logger
 from .models import FuncDef, PromptInput
 
-MAX_STEPS = 50  # Default maximum number of steps for token generation.
+MAX_STEPS = 10  # Default maximum number of steps for token generation.
 TOP_TOKEN_COUNT = 5  # Number of top token candidates to consider at each step.
+NUMBER_CHARS = frozenset(
+    "-0123456789.\n"
+)  # Characters allowed in a numeric argument.
 
 
 def from_prompt_to_func(
@@ -57,6 +61,7 @@ def from_prompt_to_func(
             model, prompt_message, progress, function_names
         )
         logger.info("================= Step %d =================", step + 1)
+        logger.info("Progress so far: %s", progress)
         logger.info("Candidate tokens: %s", candidate_tokens)
 
         for token in candidate_tokens:
@@ -112,7 +117,7 @@ def _predict_token_candidates(
     constrained choice instead of accepting arbitrary natural-language text.
     """
     # The model needs the prompt and generated prefix as token IDs.
-    logger.info(
+    logger.debug(
         "Predicting token candidates for: %s", prompt_message + previous_tokens
     )
     encoded_ids = model.encode(prompt_message + previous_tokens).tolist()
@@ -150,3 +155,166 @@ def _predict_token_candidates(
         if len(candidates) == TOP_TOKEN_COUNT:
             break
     return candidates
+
+
+def from_prompt_to_params(
+    model: Small_LLM_Model,
+    promptObject: PromptInput,
+    function: FuncDef,
+) -> dict[str, Any]:
+    """Generate the function parameters from the prompt."""
+    output: dict[str, Any] = {}
+    for param_name, spec in function.parameters.items():
+        logger.info(
+            "Generating parameter ______ %s=%s _____",
+            param_name,
+            spec.type,
+        )
+
+        context = "".join(
+            f"{_escape_context(name)}={_escape_context(str(value))}\n"
+            for name, value in output.items()
+        )
+        context += f"{_escape_context(param_name)}="
+
+        if spec.type == "string":
+            output[param_name] = _generate_str_parameter(
+                model, promptObject.prompt, function, context
+            )
+        elif spec.type == "number":
+            output[param_name] = _generate_int_parameter(
+                model, promptObject.prompt, function, context
+            )
+        else:
+            raise ValueError(
+                f"Unsupported type {spec.type!r} for parameter {param_name!r}"
+            )
+        logger.info(
+            "Generated parameter =====> %s=%r <=====",
+            param_name,
+            output[param_name],
+        )
+
+    logger.info("Generated all parameters: %s", output)
+    return output
+
+
+def _escape_context(text: str) -> str:
+    """Escape characters that would break the 'name=value' line format.
+
+    The backslash is escaped first so the escape sequences added for
+    newlines and '=' cannot be confused with literal backslashes.
+    """
+    return text.replace("\\", "\\\\").replace("\n", "\\n").replace("=", "\\=")
+
+
+def _to_float(text: str) -> Optional[float]:
+    """Return text as a float, or None if it is not a valid number."""
+    try:
+        return float(text)
+    except ValueError:
+        return None
+
+
+def _is_number_prefix(text: str) -> bool:
+    """True if text can still grow into a valid number."""
+    if not set(text) <= NUMBER_CHARS:
+        return False
+    if text.count(".") > 1 or text.count("-") > 1:
+        return False
+    if "-" in text and not text.startswith("-"):
+        return False
+    return True
+
+
+def _parameter_prompt(prompt_message: str, function: FuncDef) -> str:
+    return (
+        f"To solve the prompt {prompt_message}, you will use the "
+        f"following function: {function.name}. The function has the following "
+        "parameters:\n"
+        + "\n".join(
+            f"- {name}: {spec.type}"
+            for name, spec in function.parameters.items()
+        )
+        + "\n"
+        "Provide each parameter. Keep it concise and don't add "
+        "custom fields. In previous arguments, backslashes, newlines, "
+        "and equals signs are escaped with a backslash."
+    )
+
+
+def _generate_int_parameter(
+    model: Small_LLM_Model,
+    prompt_message: str,
+    function: FuncDef,
+    previous_gen: str,
+) -> float:
+    """Generate a numeric parameter one token at a time."""
+    prompt = _parameter_prompt(prompt_message, function)
+    progress = ""
+    candidate = ""
+    for step in range(MAX_STEPS):
+        logger.info("================= Step %d =================", step + 1)
+        logger.info("Progress so far: %s", progress)
+        logger.info("Candidate tokens: %s", candidate)
+        for token in _predict_token_candidates(
+            model, prompt, previous_gen + progress
+        ):
+            if token == "":
+                value = _to_float(progress)
+                if value is not None:
+                    return value
+
+            candidate = progress + token
+            if "\n" in candidate:
+                value = _to_float(candidate.split("\n", 1)[0])
+                if value is not None:
+                    return value
+                progress = ""
+                break
+            if _is_number_prefix(candidate):
+                progress = candidate
+                break
+        else:
+            raise RuntimeError(
+                f"LLM produced no valid number token after {progress!r}"
+            )
+
+    raise RuntimeError(
+        f"No number generated within {MAX_STEPS} steps ({progress!r})"
+    )
+
+
+def _generate_str_parameter(
+    model: Small_LLM_Model,
+    prompt_message: str,
+    function: FuncDef,
+    previous_gen: str,
+) -> str:
+    """Generate a string parameter one token at a time."""
+    prompt = _parameter_prompt(prompt_message, function)
+    progress = ""
+    candidate = ""
+    for step in range(MAX_STEPS):
+        logger.info("================= Step %d =================", step + 1)
+        logger.info("Progress so far: %s", progress)
+        logger.info("Candidate tokens: %s", candidate)
+        for token in _predict_token_candidates(
+            model, prompt, previous_gen + progress
+        ):
+            if token == "":
+                return progress
+
+            candidate = progress + token
+            if "\n" in candidate:
+                return candidate.split("\n", 1)[0]
+            progress = candidate
+            break
+        else:
+            raise RuntimeError(
+                f"LLM produced no valid string token after {progress!r}"
+            )
+
+    raise RuntimeError(
+        f"No string generated within {MAX_STEPS} steps ({progress!r})"
+    )
