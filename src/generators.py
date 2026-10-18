@@ -4,6 +4,11 @@ import json
 from typing import Any, Optional
 
 from .cli import logger
+from .decoder import (
+    ConstrainedDecoder,
+    DecoderSnapshot,
+    DecoderState,
+)
 from .model import Model
 from .models import FuncDef, PromptInput
 from .token_codec import TokenCodec
@@ -57,34 +62,48 @@ def from_prompt_to_func(
     )
 
     progress = ""
+    decoder = ConstrainedDecoder(codec, function_definitions)
+    decoder_snapshot = decoder.initial_snapshot()
     for step in range(MAX_STEPS):
-        candidate_tokens = _predict_token_candidates(
-            model,
-            codec,
-            prompt_message,
-            progress,
-        )
         logger.info("_____________ Step %d ________________", step + 1)
         logger.info("Progress so far: %s", progress)
-        logger.info("Candidate tokens: %s", candidate_tokens)
-
-        if not candidate_tokens:
-            raise RuntimeError(
-                f'LLM produced no token continuation after "{progress}".'
-            )
-
-        # candidate_tokens is ranked by the LLM’s logits before it is returned.
-        token = candidate_tokens[0]
-        if not progress:
-            token = token.lstrip()
-        if token == "":
-            break
+        # rather than asking for predicting candidates directly to the model,
+        # we use the constrained decoder
+        # to ensure only valid tokens are selected.
+        token, decoder_snapshot = _next_constrained_token(
+            model,
+            codec,
+            decoder,
+            decoder_snapshot,
+            prompt_message + progress,
+        )
         progress += token
-        if "\n" in progress:
-            progress = progress.split("\n", 1)[0]
-            return _validate_function_selection(progress, function_names)
+        logger.info("Selected constrained token: %r", token)
+
+        if decoder_snapshot.state == DecoderState.FUNCTION_TERMINATOR:
+            continue
+        if decoder_snapshot.state == DecoderState.PARAMETER_KEY:
+            function = decoder_snapshot.selected_function
+            if function is None:
+                raise RuntimeError("Decoder completed without a function")
+            return _validate_function_selection(function.name, function_names)
 
     return _validate_function_selection(progress, function_names)
+
+
+def _next_constrained_token(
+    model: Model,
+    codec: TokenCodec,
+    decoder: ConstrainedDecoder,
+    snapshot: DecoderSnapshot,
+    prompt: str,
+) -> tuple[str, DecoderSnapshot]:
+    """Select and consume the highest-scoring legal token."""
+    input_ids = list(codec.encode(prompt))
+    logits = model.get_logits_from_input_ids(input_ids)
+    masked_logits = decoder.mask_logits(logits, snapshot)
+    token_id = max(range(len(masked_logits)), key=masked_logits.__getitem__)
+    return codec.decode([token_id]), decoder.advance(snapshot, token_id)
 
 
 def _validate_function_selection(
@@ -162,11 +181,21 @@ def from_prompt_to_params(
 
         if spec.type == "string":
             output[param_name] = _generate_str_parameter(
-                model, codec, promptObject.prompt, function, context
+                model,
+                codec,
+                promptObject.prompt,
+                function,
+                param_name,
+                context,
             )
         elif spec.type == "number":
             output[param_name] = _generate_int_parameter(
-                model, codec, promptObject.prompt, function, context
+                model,
+                codec,
+                promptObject.prompt,
+                function,
+                param_name,
+                context,
             )
         else:
             raise ValueError(
@@ -231,38 +260,29 @@ def _generate_int_parameter(
     codec: TokenCodec,
     prompt_message: str,
     function: FuncDef,
+    parameter_name: str,
     previous_gen: str,
 ) -> float:
     """Generate a numeric parameter one token at a time."""
     prompt = _parameter_prompt(prompt_message, function)
     progress = ""
-    candidate = ""
+    decoder = ConstrainedDecoder(codec, [function])
+    snapshot = decoder.value_snapshot(function, parameter_name)
     for step in range(MAX_STEPS):
         logger.info("================= Step %d =================", step + 1)
         logger.info("Progress so far: %s", progress)
-        logger.info("Candidate tokens: %s", candidate)
-        for token in _predict_token_candidates(
-            model, codec, prompt, previous_gen + progress
-        ):
-            if token == "":
-                value = _to_float(progress)
-                if value is not None:
-                    return value
-
-            candidate = progress + token
-            if "\n" in candidate:
-                value = _to_float(candidate.split("\n", 1)[0])
-                if value is not None:
-                    return value
-                progress = ""
-                break
-            if _is_number_prefix(candidate):
-                progress = candidate
-                break
+        token, snapshot = _next_constrained_token(
+            model, codec, decoder, snapshot, prompt + previous_gen + progress
+        )
+        candidate = progress + token
+        if "\n" in candidate:
+            # Stop generation when a newline is encountered,
+            # as it indicates the end of the parameter.
+            value = _to_float(candidate.split("\n", 1)[0])
+            if value is not None:
+                return value
         else:
-            raise RuntimeError(
-                f"LLM produced no valid number token after {progress!r}"
-            )
+            progress = candidate
 
     raise RuntimeError(
         f"No number generated within {MAX_STEPS} steps ({progress!r})"
@@ -274,31 +294,24 @@ def _generate_str_parameter(
     codec: TokenCodec,
     prompt_message: str,
     function: FuncDef,
+    parameter_name: str,
     previous_gen: str,
 ) -> str:
     """Generate a string parameter one token at a time."""
     prompt = _parameter_prompt(prompt_message, function)
     progress = ""
-    candidate = ""
+    decoder = ConstrainedDecoder(codec, [function])
+    snapshot = decoder.value_snapshot(function, parameter_name)
     for step in range(MAX_STEPS):
         logger.info("================= Step %d =================", step + 1)
         logger.info("Progress so far: %s", progress)
-        logger.info("Candidate tokens: %s", candidate)
-        for token in _predict_token_candidates(
-            model, codec, prompt, previous_gen + progress
-        ):
-            if token == "":
-                return progress
-
-            candidate = progress + token
-            if "\n" in candidate:
-                return candidate.split("\n", 1)[0]
-            progress = candidate
-            break
-        else:
-            raise RuntimeError(
-                f"LLM produced no valid string token after {progress!r}"
-            )
+        token, snapshot = _next_constrained_token(
+            model, codec, decoder, snapshot, prompt + previous_gen + progress
+        )
+        candidate = progress + token
+        if "\n" in candidate:
+            return candidate.split("\n", 1)[0]
+        progress = candidate
 
     raise RuntimeError(
         f"No string generated within {MAX_STEPS} steps ({progress!r})"

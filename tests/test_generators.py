@@ -71,6 +71,9 @@ class _ModelTokenizer:
         self._model = model
 
     def encode(self, text: str) -> list[int]:
+        for token_id, token in self._model._token_texts.items():
+            if token.lstrip() == text:
+                return [token_id]
         return []
 
     def decode(self, token_ids: Sequence[int]) -> str:
@@ -140,7 +143,7 @@ def test_predict_candidates_deduplicates_decoded_text() -> None:
 def test_from_prompt_to_func_returns_matching_name() -> None:
     """Accept the exact function name produced by the model."""
     model = _SequenceModel(
-        {0: " add", 1: ""},
+        {0: " add", 1: "\n"},
         [[2, 1], [1, 2]],
     )
     prompt = PromptInput(prompt="add two numbers")
@@ -156,22 +159,23 @@ def test_from_prompt_to_func_returns_matching_name() -> None:
     assert result == "add"
 
 
-def test_from_prompt_to_func_does_not_skip_unknown_top_token() -> None:
-    """Reject an unknown model selection instead of choosing another token."""
+def test_from_prompt_to_func_masks_unknown_top_token() -> None:
+    """Mask unknown tokens while preserving legal model ranking."""
     model = _SequenceModel(
-        {0: " unrelated", 1: " add", 2: ""},
+        {0: " unrelated", 1: " add", 2: "\n"},
         [[3, 2, 1], [2, 1, 3]],
     )
     prompt = PromptInput(prompt="add two numbers")
     codec = _codec(model)
 
-    with pytest.raises(RuntimeError, match="selected an unknown function"):
-        from_prompt_to_func(
-            model,
-            codec,
-            prompt,
-            [_function("add", "a", "number")],
-        )
+    result = from_prompt_to_func(
+        model,
+        codec,
+        prompt,
+        [_function("add", "a", "number")],
+    )
+
+    assert result == "add"
 
 
 def test_string_parameter_stops_at_newline() -> None:
@@ -218,7 +222,7 @@ def test_number_parameter_rejects_invalid_prefix() -> None:
     codec = _codec(model)
     prompt = PromptInput(prompt="use text as a number")
 
-    with pytest.raises(RuntimeError, match="no valid number token"):
+    with pytest.raises(RuntimeError, match="no allowed token IDs"):
         from_prompt_to_params(
             model,
             codec,
