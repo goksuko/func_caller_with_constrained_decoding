@@ -3,9 +3,8 @@
 import json
 from typing import Any, Optional
 
-from llm_sdk import Small_LLM_Model
-
 from .cli import logger
+from .model import Model
 from .models import FuncDef, PromptInput
 
 MAX_STEPS = 10  # Default maximum number of steps for token generation.
@@ -16,7 +15,7 @@ NUMBER_CHARS = frozenset(
 
 
 def from_prompt_to_func(
-    model: Small_LLM_Model,
+    model: Model,
     promptObject: PromptInput,
     function_definitions: list[FuncDef],
 ) -> str:
@@ -104,7 +103,7 @@ def from_prompt_to_func(
 
 
 def _predict_token_candidates(
-    model: Small_LLM_Model,
+    model: Model,
     prompt_message: str,
     previous_tokens: str,
     valid_prefixes: list[str] | None = None,
@@ -158,7 +157,7 @@ def _predict_token_candidates(
 
 
 def from_prompt_to_params(
-    model: Small_LLM_Model,
+    model: Model,
     promptObject: PromptInput,
     function: FuncDef,
 ) -> dict[str, Any]:
@@ -244,7 +243,7 @@ def _parameter_prompt(prompt_message: str, function: FuncDef) -> str:
 
 
 def _generate_int_parameter(
-    model: Small_LLM_Model,
+    model: Model,
     prompt_message: str,
     function: FuncDef,
     previous_gen: str,
@@ -286,7 +285,7 @@ def _generate_int_parameter(
 
 
 def _generate_str_parameter(
-    model: Small_LLM_Model,
+    model: Model,
     prompt_message: str,
     function: FuncDef,
     previous_gen: str,

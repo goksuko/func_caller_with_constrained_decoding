@@ -5,10 +5,9 @@ from pathlib import Path
 from time import sleep
 from typing import Any
 
-from llm_sdk import Small_LLM_Model
-
 from .cli import logger
 from .generators import from_prompt_to_func, from_prompt_to_params
+from .model import Model, load_model
 from .models import DataStore, FuncDef, PromptInput
 
 
@@ -23,12 +22,9 @@ def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
         raise OSError(f"Failed to write results to {output_file!r}") from error
 
 
-def _load_model() -> Small_LLM_Model:
+def _load_model() -> Model:
     """Loads and returns the Small_LLM_Model instance."""
-    try:
-        return Small_LLM_Model(trust_remote_code=False)
-    except Exception as error:
-        raise RuntimeError("Failed to load the LLM model") from error
+    return load_model()
 
 
 def _validate_json(
@@ -72,7 +68,7 @@ def _validate_json(
 
 
 def _model_on_job(
-    model: Small_LLM_Model,
+    model: Model,
     promptObject: PromptInput,
     func_defs: list[FuncDef],
 ) -> dict[str, Any]:
@@ -117,7 +113,7 @@ def _model_on_job(
 
 
 def _super_intelligence_on_job(
-    model: Small_LLM_Model, programDB: DataStore
+    model: Model, programDB: DataStore
 ) -> list[dict[str, Any]]:
     """Generate function calls for all prompts in the data store."""
     results = []
