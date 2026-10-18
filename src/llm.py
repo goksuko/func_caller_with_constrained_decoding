@@ -10,6 +10,7 @@ from .generators import from_prompt_to_func, from_prompt_to_params
 from .model import Model, create_codec, load_model
 from .models import DataStore, FuncDef, PromptInput
 from .token_codec import TokenCodec
+from .validator import validate_function_call
 
 
 def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
@@ -26,46 +27,6 @@ def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
 def _load_model() -> Model:
     """Loads and returns the Small_LLM_Model instance."""
     return load_model()
-
-
-def _validate_json(
-    value: dict[str, Any],
-    prompt: str,
-    function_definitions: list[FuncDef],
-) -> dict[str, Any]:
-    """Validate and normalize one generated function call."""
-    if set(value) != {"prompt", "name", "parameters"}:
-        raise ValueError("Generated object has an invalid set of keys")
-    if value["prompt"] != prompt or not isinstance(value["prompt"], str):
-        raise ValueError("Generated prompt does not match the input prompt")
-    if not isinstance(value["name"], str):
-        raise ValueError("Generated function name must be a string")
-    if not value["name"]:
-        raise ValueError("Generated function name cannot be empty")
-    if not isinstance(value["parameters"], dict):
-        raise ValueError("Generated parameters must be a dictionary")
-    if not value["parameters"]:
-        raise ValueError("Generated parameters cannot be empty")
-
-    definition = next(
-        (item for item in function_definitions if item.name == value["name"]),
-        None,
-    )
-    if definition is None or not isinstance(value["parameters"], dict):
-        raise ValueError("Generated function or parameters are invalid")
-    if set(value["parameters"]) != set(definition.parameters):
-        raise ValueError("Generated parameters do not match the function")
-
-    for name, attribute in definition.parameters.items():
-        parameter = value["parameters"][name]
-        if attribute.type == "string" and not isinstance(parameter, str):
-            raise ValueError(f"Parameter {name} must be a string")
-        if attribute.type == "number" and (
-            not isinstance(parameter, (int, float))
-            or isinstance(parameter, bool)
-        ):
-            raise ValueError(f"Parameter {name} must be a number")
-    return value
 
 
 def _model_on_job(
@@ -103,7 +64,7 @@ def _model_on_job(
     except (RuntimeError, ValueError) as error:
         logger.error("Parameter generation failed: %s", error)
         return {}
-    logger.debug("Generated parameters: %s", generated_parameters)
+    logger.info("Generated parameters: %s", generated_parameters)
 
     value = {
         "prompt": promptObject.prompt,
@@ -112,8 +73,12 @@ def _model_on_job(
     }
 
     try:
-        to_return = _validate_json(value, promptObject.prompt, func_defs)
-        logger.debug("-------------------------------------")
+        to_return = validate_function_call(
+            value,
+            promptObject.prompt,
+            func_defs,
+        )
+        logger.info("-------------------------------------")
     except ValueError as e:
         logger.error("Validation failed: %s", e)
         return {}
