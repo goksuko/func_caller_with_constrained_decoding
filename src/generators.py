@@ -6,6 +6,7 @@ from typing import Any, Optional
 from .cli import logger
 from .model import Model
 from .models import FuncDef, PromptInput
+from .token_codec import TokenCodec
 
 MAX_STEPS = 10  # Default maximum number of steps for token generation.
 TOP_TOKEN_COUNT = 5  # Number of top token candidates to consider at each step.
@@ -16,6 +17,7 @@ NUMBER_CHARS = frozenset(
 
 def from_prompt_to_func(
     model: Model,
+    codec: TokenCodec,
     promptObject: PromptInput,
     function_definitions: list[FuncDef],
 ) -> str:
@@ -58,6 +60,7 @@ def from_prompt_to_func(
     for step in range(MAX_STEPS):
         candidate_tokens = _predict_token_candidates(
             model,
+            codec,
             prompt_message,
             progress,
         )
@@ -99,18 +102,20 @@ def _validate_function_selection(
 
 def _predict_token_candidates(
     model: Model,
+    codec: TokenCodec,
     prompt_message: str,
     previous_tokens: str,
 ) -> list[str]:
     """Return the model's top next-token candidates in ranked order."""
     # The model needs the prompt and generated prefix as token IDs.
-    logger.debug(
+    logger.info(
         "Predicting token candidates for: %s", prompt_message + previous_tokens
     )
-    encoded_ids = model.encode(prompt_message + previous_tokens).tolist()
-    input_ids = encoded_ids[0]
+    input_ids = list(codec.encode(prompt_message + previous_tokens))
+    logger.info("Encoded input IDs: %s...", input_ids[:20])
     # Logits are scores for every possible next token in the vocabulary.
     logits = model.get_logits_from_input_ids(input_ids)
+    logger.info("Logits: %s...", logits[:20])
     # Rank every token by score. Filtering only the first few scores could
     # discard all valid function-name continuations.
     token_ids = sorted(
@@ -118,22 +123,25 @@ def _predict_token_candidates(
         key=logits.__getitem__,
         reverse=True,
     )
+    logger.info("Ranked token IDs by logit scores: %s...", token_ids[:20])
 
     candidates: list[str] = []
     for token_id in token_ids:
         # Convert token IDs back to text so the caller can test each candidate.
-        token = model.decode([token_id])
+        token = codec.decode([token_id])
         # Different token IDs can decode to the same text; keep each once.
         if token not in candidates:
             candidates.append(token)
         # The caller needs only a small ranked set after filtering.
         if len(candidates) == TOP_TOKEN_COUNT:
             break
+    logger.info("Final token candidates: %s....", candidates[:20])
     return candidates
 
 
 def from_prompt_to_params(
     model: Model,
+    codec: TokenCodec,
     promptObject: PromptInput,
     function: FuncDef,
 ) -> dict[str, Any]:
@@ -154,11 +162,11 @@ def from_prompt_to_params(
 
         if spec.type == "string":
             output[param_name] = _generate_str_parameter(
-                model, promptObject.prompt, function, context
+                model, codec, promptObject.prompt, function, context
             )
         elif spec.type == "number":
             output[param_name] = _generate_int_parameter(
-                model, promptObject.prompt, function, context
+                model, codec, promptObject.prompt, function, context
             )
         else:
             raise ValueError(
@@ -220,6 +228,7 @@ def _parameter_prompt(prompt_message: str, function: FuncDef) -> str:
 
 def _generate_int_parameter(
     model: Model,
+    codec: TokenCodec,
     prompt_message: str,
     function: FuncDef,
     previous_gen: str,
@@ -233,7 +242,7 @@ def _generate_int_parameter(
         logger.info("Progress so far: %s", progress)
         logger.info("Candidate tokens: %s", candidate)
         for token in _predict_token_candidates(
-            model, prompt, previous_gen + progress
+            model, codec, prompt, previous_gen + progress
         ):
             if token == "":
                 value = _to_float(progress)
@@ -262,6 +271,7 @@ def _generate_int_parameter(
 
 def _generate_str_parameter(
     model: Model,
+    codec: TokenCodec,
     prompt_message: str,
     function: FuncDef,
     previous_gen: str,
@@ -275,7 +285,7 @@ def _generate_str_parameter(
         logger.info("Progress so far: %s", progress)
         logger.info("Candidate tokens: %s", candidate)
         for token in _predict_token_candidates(
-            model, prompt, previous_gen + progress
+            model, codec, prompt, previous_gen + progress
         ):
             if token == "":
                 return progress

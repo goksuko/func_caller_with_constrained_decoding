@@ -2,6 +2,7 @@
 
 from src.llm import _model_on_job
 from src.models import Attribute, FuncDef, PromptInput
+from src.token_codec import TokenCodec
 
 
 class _EncodedInput:
@@ -28,6 +29,19 @@ class _UnknownFunctionModel:
         return [1.0]
 
 
+class _Tokenizer:
+    """Provide codec behavior for the fake model."""
+
+    def encode(self, text: str) -> list[int]:
+        return []
+
+    def decode(self, token_ids: list[int]) -> str:
+        return "unknown function\n"
+
+    def vocabulary(self) -> dict[str, int]:
+        return {"unknown": 0}
+
+
 def test_model_on_job_catches_function_selection_runtime_error() -> None:
     """Return a failed result instead of aborting the application run."""
     function = FuncDef(
@@ -36,8 +50,10 @@ def test_model_on_job_catches_function_selection_runtime_error() -> None:
         parameters={"a": Attribute(type="number")},
         returns=Attribute(type="number"),
     )
+    model = _UnknownFunctionModel()
     result = _model_on_job(
-        _UnknownFunctionModel(),
+        model,
+        TokenCodec(_Tokenizer()),
         PromptInput(prompt="add two numbers"),
         [function],
     )

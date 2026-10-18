@@ -10,6 +10,7 @@ from src.generators import (
     from_prompt_to_params,
 )
 from src.models import Attribute, FuncDef, PromptInput
+from src.token_codec import TokenCodec
 
 
 class _EncodedInput:
@@ -63,6 +64,29 @@ class _SequenceModel(_FakeModel):
         return logits
 
 
+class _ModelTokenizer:
+    """Adapt a fake model to the codec contract for generator tests."""
+
+    def __init__(self, model: _FakeModel) -> None:
+        self._model = model
+
+    def encode(self, text: str) -> list[int]:
+        return []
+
+    def decode(self, token_ids: Sequence[int]) -> str:
+        return self._model.decode(list(token_ids))
+
+    def vocabulary(self) -> dict[str, int]:
+        return {
+            f"token_{token_id}": token_id
+            for token_id in self._model._token_texts
+        }
+
+
+def _codec(model: _FakeModel) -> TokenCodec:
+    return TokenCodec(_ModelTokenizer(model))
+
+
 def _function(
     name: str,
     parameter_name: str,
@@ -88,9 +112,11 @@ def test_predict_candidates_preserves_model_ranking() -> None:
         },
         [5, 4, 3, 2, 1],
     )
+    codec = _codec(model)
 
     candidates = _predict_token_candidates(
         model,
+        codec,
         "prompt",
         "",
     )
@@ -104,8 +130,9 @@ def test_predict_candidates_deduplicates_decoded_text() -> None:
         {0: "same", 1: "same", 2: "other", 3: ""},
         [4, 3, 2, 1],
     )
+    codec = _codec(model)
 
-    candidates = _predict_token_candidates(model, "prompt", "")
+    candidates = _predict_token_candidates(model, codec, "prompt", "")
 
     assert candidates == ["same", "other", ""]
 
@@ -117,9 +144,11 @@ def test_from_prompt_to_func_returns_matching_name() -> None:
         [[2, 1], [1, 2]],
     )
     prompt = PromptInput(prompt="add two numbers")
+    codec = _codec(model)
 
     result = from_prompt_to_func(
         model,
+        codec,
         prompt,
         [_function("add", "a", "number")],
     )
@@ -134,10 +163,12 @@ def test_from_prompt_to_func_does_not_skip_unknown_top_token() -> None:
         [[3, 2, 1], [2, 1, 3]],
     )
     prompt = PromptInput(prompt="add two numbers")
+    codec = _codec(model)
 
     with pytest.raises(RuntimeError, match="selected an unknown function"):
         from_prompt_to_func(
             model,
+            codec,
             prompt,
             [_function("add", "a", "number")],
         )
@@ -149,10 +180,12 @@ def test_string_parameter_stops_at_newline() -> None:
         {0: "hello", 1: "\n"},
         [[2, 1], [1, 2]],
     )
+    codec = _codec(model)
     prompt = PromptInput(prompt="say hello")
 
     result = from_prompt_to_params(
         model,
+        codec,
         prompt,
         _function("greet", "message", "string"),
     )
@@ -166,10 +199,12 @@ def test_number_parameter_stops_at_newline() -> None:
         {0: "12", 1: "\n"},
         [[2, 1], [1, 2]],
     )
+    codec = _codec(model)
     prompt = PromptInput(prompt="use twelve")
 
     result = from_prompt_to_params(
         model,
+        codec,
         prompt,
         _function("count", "amount", "number"),
     )
@@ -180,11 +215,13 @@ def test_number_parameter_stops_at_newline() -> None:
 def test_number_parameter_rejects_invalid_prefix() -> None:
     """Raise when no proposed token can extend a valid number."""
     model = _FakeModel({0: "not-a-number"}, [1])
+    codec = _codec(model)
     prompt = PromptInput(prompt="use text as a number")
 
     with pytest.raises(RuntimeError, match="no valid number token"):
         from_prompt_to_params(
             model,
+            codec,
             prompt,
             _function("count", "amount", "number"),
         )

@@ -7,8 +7,9 @@ from typing import Any
 
 from .cli import logger
 from .generators import from_prompt_to_func, from_prompt_to_params
-from .model import Model, load_model
+from .model import Model, create_codec, load_model
 from .models import DataStore, FuncDef, PromptInput
+from .token_codec import TokenCodec
 
 
 def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
@@ -69,6 +70,7 @@ def _validate_json(
 
 def _model_on_job(
     model: Model,
+    codec: TokenCodec,
     promptObject: PromptInput,
     func_defs: list[FuncDef],
 ) -> dict[str, Any]:
@@ -80,7 +82,9 @@ def _model_on_job(
     logger.info("Processing prompt: %s", promptObject.prompt)
     logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
     try:
-        gen_func_name = from_prompt_to_func(model, promptObject, func_defs)
+        gen_func_name = from_prompt_to_func(
+            model, codec, promptObject, func_defs
+        )
     except RuntimeError as error:
         logger.error("Function selection failed: %s", error)
         return {}
@@ -94,7 +98,7 @@ def _model_on_job(
         return {}
     try:
         generated_parameters = from_prompt_to_params(
-            model, promptObject, generated_func
+            model, codec, promptObject, generated_func
         )
     except (RuntimeError, ValueError) as error:
         logger.error("Parameter generation failed: %s", error)
@@ -117,14 +121,14 @@ def _model_on_job(
 
 
 def _super_intelligence_on_job(
-    model: Model, programDB: DataStore
+    model: Model, codec: TokenCodec, programDB: DataStore
 ) -> list[dict[str, Any]]:
     """Generate function calls for all prompts in the data store."""
     results = []
 
     for promptInput in programDB.inputs:
         result = _model_on_job(
-            model, promptInput, programDB.function_definitions
+            model, codec, promptInput, programDB.function_definitions
         )
         if result:
             results.append(result)
@@ -145,8 +149,9 @@ def _run_application(programDB: DataStore) -> int:
     """Runs the LLM application using the provided DataStore."""
     try:
         model = _load_model()
+        codec = create_codec(model)
         logger.debug("Model is loaded")
-        results = _super_intelligence_on_job(model, programDB)
+        results = _super_intelligence_on_job(model, codec, programDB)
         logger.debug(
             f"{len(results)} result{'s' if len(results) != 1 else ''} found"
         )
