@@ -79,7 +79,11 @@ def _model_on_job(
     logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
     logger.info("Processing prompt: %s", promptObject.prompt)
     logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
-    gen_func_name = from_prompt_to_func(model, promptObject, func_defs)
+    try:
+        gen_func_name = from_prompt_to_func(model, promptObject, func_defs)
+    except RuntimeError as error:
+        logger.error("Function selection failed: %s", error)
+        return {}
     logger.info("Generated function name =====> %s <=====", gen_func_name)
     generated_func = next(
         (item for item in func_defs if item.name == gen_func_name),

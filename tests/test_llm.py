@@ -1,0 +1,45 @@
+"""Tests for per-prompt LLM error handling."""
+
+from src.llm import _model_on_job
+from src.models import Attribute, FuncDef, PromptInput
+
+
+class _EncodedInput:
+    """Provide the tensor-like interface expected by generation."""
+
+    def tolist(self) -> list[list[int]]:
+        """Return an empty encoded input."""
+        return [[]]
+
+
+class _UnknownFunctionModel:
+    """Produce an unknown function name and a newline terminator."""
+
+    def encode(self, text: str) -> _EncodedInput:
+        """Return a fake encoded prompt."""
+        return _EncodedInput()
+
+    def decode(self, token_ids: list[int]) -> str:
+        """Return text that cannot be a configured function name."""
+        return "unknown function\n"
+
+    def get_logits_from_input_ids(self, input_ids: list[int]) -> list[float]:
+        """Return one deterministic token candidate."""
+        return [1.0]
+
+
+def test_model_on_job_catches_function_selection_runtime_error() -> None:
+    """Return a failed result instead of aborting the application run."""
+    function = FuncDef(
+        name="fn_add",
+        description="Add numbers.",
+        parameters={"a": Attribute(type="number")},
+        returns=Attribute(type="number"),
+    )
+    result = _model_on_job(
+        _UnknownFunctionModel(),
+        PromptInput(prompt="add two numbers"),
+        [function],
+    )
+
+    assert result == {}

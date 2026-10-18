@@ -21,9 +21,9 @@ def from_prompt_to_func(
 ) -> str:
     """Return the function name that is most useful for the prompt.
 
-    The name is built token by token. Each token proposed by the LLM is
-    only accepted if it keeps the partial name a valid prefix of at
-    least one real function name (constrained decoding).
+    The name is built token by token from the LLM's highest-ranked
+    continuations. The completed name is validated against the available
+    function definitions after generation.
 
     Args:
         model: The LLM model used to generate the function name.
@@ -49,56 +49,51 @@ def from_prompt_to_func(
     # consistent while previous_tokens grows.
     prompt_message = (
         f"Here are the different functions available: {functions}. "
-        f'To resolve the prompt, "{promptObject.prompt}".'
+        f'To resolve the prompt, "{promptObject.prompt}". '
+        "Respond with exactly one function name from the list and no "
+        "explanation."
     )
 
     progress = ""
     for step in range(MAX_STEPS):
-        # Restrict candidates to tokens that preserve at least one valid
-        # function name; otherwise the model may suggest ordinary prose.
         candidate_tokens = _predict_token_candidates(
-            model, prompt_message, progress, function_names
+            model,
+            prompt_message,
+            progress,
         )
-        logger.info("================= Step %d =================", step + 1)
+        logger.info("_____________ Step %d ________________", step + 1)
         logger.info("Progress so far: %s", progress)
         logger.info("Candidate tokens: %s", candidate_tokens)
 
-        for token in candidate_tokens:
-            # An empty token is treated as "end of generation": accept
-            # the name built so far only if it is a complete function
-            # name (e.g. "add" when "add_all" also exists).
-            if token == "":
-                if progress in function_names:
-                    return progress
-                continue
-
-            candidate = progress + token
-            matches = [
-                name for name in function_names if name.startswith(candidate)
-            ]
-
-            if not matches:
-                continue  # Invalid token, try the next suggestion.
-
-            if len(matches) == 1:
-                return matches[0]
-
-            # Several functions still match: accept the token and narrow
-            # the candidates before asking for the next one.
-            progress = candidate
-            function_names = matches
-            break
-        else:
-            # No suggested token was valid: fail loudly instead of
-            # looping forever with the same state.
+        if not candidate_tokens:
             raise RuntimeError(
-                f'LLM produced no valid continuation after "{progress}". '
-                f"Candidates: {function_names}"
+                f'LLM produced no token continuation after "{progress}".'
             )
 
+        # candidate_tokens is ranked by the LLM’s logits before it is returned.
+        token = candidate_tokens[0]
+        if not progress:
+            token = token.lstrip()
+        if token == "":
+            break
+        progress += token
+        if "\n" in progress:
+            progress = progress.split("\n", 1)[0]
+            return _validate_function_selection(progress, function_names)
+
+    return _validate_function_selection(progress, function_names)
+
+
+def _validate_function_selection(
+    selected_name: str,
+    function_names: list[str],
+) -> str:
+    """Accept only an exact function name selected by the model."""
+    if selected_name in function_names:
+        return selected_name
     raise RuntimeError(
-        f"No function selected within {MAX_STEPS} steps "
-        f'(progress: "{progress}").'
+        f'LLM selected an unknown function "{selected_name}". '
+        f"Available functions: {function_names}"
     )
 
 
@@ -106,15 +101,8 @@ def _predict_token_candidates(
     model: Model,
     prompt_message: str,
     previous_tokens: str,
-    valid_prefixes: list[str] | None = None,
 ) -> list[str]:
-    """Return likely next tokens, optionally restricted to valid prefixes.
-
-    When ``valid_prefixes`` is provided, a token is returned only if
-    appending it to ``previous_tokens`` can still produce one of the allowed
-    function names. This turns the model's next-token probabilities into a
-    constrained choice instead of accepting arbitrary natural-language text.
-    """
+    """Return the model's top next-token candidates in ranked order."""
     # The model needs the prompt and generated prefix as token IDs.
     logger.debug(
         "Predicting token candidates for: %s", prompt_message + previous_tokens
@@ -135,18 +123,6 @@ def _predict_token_candidates(
     for token_id in token_ids:
         # Convert token IDs back to text so the caller can test each candidate.
         token = model.decode([token_id])
-        if valid_prefixes is not None:
-            # Tokenizers often include a leading space before a new word.
-            # Function names begin at the current position, so that space
-            # must not prevent the first token from matching a valid name.
-            if not previous_tokens:
-                token = token.lstrip()
-            # Reject tokens that would make every allowed function impossible.
-            if not any(
-                name.startswith(previous_tokens + token)
-                for name in valid_prefixes
-            ):
-                continue
         # Different token IDs can decode to the same text; keep each once.
         if token not in candidates:
             candidates.append(token)

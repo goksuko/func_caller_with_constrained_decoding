@@ -76,8 +76,8 @@ def _function(
     )
 
 
-def test_predict_candidates_filters_prefixes_and_leading_spaces() -> None:
-    """Keep only tokens that preserve at least one allowed function name."""
+def test_predict_candidates_preserves_model_ranking() -> None:
+    """Return ranked candidates without function-name heuristics."""
     model = _FakeModel(
         {
             0: " unrelated",
@@ -93,10 +93,9 @@ def test_predict_candidates_filters_prefixes_and_leading_spaces() -> None:
         model,
         "prompt",
         "",
-        ["add", "archive"],
     )
 
-    assert candidates == ["add", "ad", ""]
+    assert candidates == [" unrelated", " add", "ad", "d", ""]
 
 
 def test_predict_candidates_deduplicates_decoded_text() -> None:
@@ -112,8 +111,11 @@ def test_predict_candidates_deduplicates_decoded_text() -> None:
 
 
 def test_from_prompt_to_func_returns_matching_name() -> None:
-    """Select a function when its leading-space token is proposed."""
-    model = _FakeModel({0: " add"}, [1])
+    """Accept the exact function name produced by the model."""
+    model = _SequenceModel(
+        {0: " add", 1: ""},
+        [[2, 1], [1, 2]],
+    )
     prompt = PromptInput(prompt="add two numbers")
 
     result = from_prompt_to_func(
@@ -125,12 +127,15 @@ def test_from_prompt_to_func_returns_matching_name() -> None:
     assert result == "add"
 
 
-def test_from_prompt_to_func_raises_when_no_continuation_is_valid() -> None:
-    """Fail loudly when the model cannot produce an allowed function prefix."""
-    model = _FakeModel({0: " unrelated"}, [1])
+def test_from_prompt_to_func_does_not_skip_unknown_top_token() -> None:
+    """Reject an unknown model selection instead of choosing another token."""
+    model = _SequenceModel(
+        {0: " unrelated", 1: " add", 2: ""},
+        [[3, 2, 1], [2, 1, 3]],
+    )
     prompt = PromptInput(prompt="add two numbers")
 
-    with pytest.raises(RuntimeError, match="no valid continuation"):
+    with pytest.raises(RuntimeError, match="selected an unknown function"):
         from_prompt_to_func(
             model,
             prompt,
