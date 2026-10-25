@@ -7,6 +7,7 @@ from typing import Any
 
 from .cli import logger
 from .generators import from_prompt_to_func, from_prompt_to_params
+from .logging_config import BLUE
 from .model import Model, create_codec, load_model
 from .models import DataStore, FuncDef, PromptInput
 from .token_codec import TokenCodec
@@ -40,7 +41,11 @@ def _model_on_job(
     The generated call corresponds to one natural-language prompt.
     """
     logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
-    logger.info("Processing prompt: %s", promptObject.prompt)
+    logger.info(
+        "Processing prompt: %s",
+        promptObject.prompt,
+        extra={"log_color": BLUE},
+    )
     logger.info("~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~")
     try:
         gen_func_name = from_prompt_to_func(
@@ -49,7 +54,11 @@ def _model_on_job(
     except RuntimeError as error:
         logger.error("Function selection failed: %s", error)
         return {}
-    logger.info("Generated function name =====> %s <=====", gen_func_name)
+    logger.info(
+        "Generated function name =====> %s <=====",
+        gen_func_name,
+        extra={"log_color": BLUE},
+    )
     generated_func = next(
         (item for item in func_defs if item.name == gen_func_name),
         None,
@@ -64,7 +73,11 @@ def _model_on_job(
     except (RuntimeError, ValueError) as error:
         logger.error("Parameter generation failed: %s", error)
         return {}
-    logger.info("Generated parameters: %s", generated_parameters)
+    logger.info(
+        "Generated parameters: %s",
+        generated_parameters,
+        extra={"log_color": BLUE},
+    )
 
     value = {
         "prompt": promptObject.prompt,
@@ -78,7 +91,6 @@ def _model_on_job(
             promptObject.prompt,
             func_defs,
         )
-        logger.info("-------------------------------------")
     except ValueError as e:
         logger.error("Validation failed: %s", e)
         return {}

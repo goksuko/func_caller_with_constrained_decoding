@@ -4,12 +4,19 @@ import logging
 import sys
 
 RESET = "\033[0m"
+BLUE = "\033[34m"
+CYAN = "\033[36m"
+GREEN = "\033[32m"
+MAGENTA = "\033[35m"
+RED = "\033[31m"
+YELLOW = "\033[33m"
+
 LEVEL_COLORS = {
-    logging.DEBUG: "\033[36m",
-    logging.INFO: "\033[0m",
-    logging.WARNING: "\033[33m",
-    logging.ERROR: "\033[31m",
-    logging.CRITICAL: "\033[35m",
+    logging.DEBUG: CYAN,
+    logging.INFO: RESET,
+    logging.WARNING: YELLOW,
+    logging.ERROR: RED,
+    logging.CRITICAL: MAGENTA,
 }
 
 LOG_LEVELS = {
@@ -19,10 +26,11 @@ LOG_LEVELS = {
     "ERROR": logging.ERROR,
     "CRITICAL": logging.CRITICAL,
 }
+SOURCE_WIDTH = 24
 
 
 class ColoredFormatter(logging.Formatter):
-    """Format log records with colors based on their severity level."""
+    """Format log records with level-based or per-call colors."""
 
     def __init__(self, use_colors: bool = True) -> None:
         """Initialize the formatter.
@@ -31,7 +39,7 @@ class ColoredFormatter(logging.Formatter):
             use_colors: Whether ANSI color codes should be included.
         """
         super().__init__(
-            fmt="%(asctime)s %(levelname)s %(filename)s:%(lineno)d"
+            fmt=f"%(asctime)s %(levelname)s %(source)-{SOURCE_WIDTH}s"
             " => %(message)s",
             datefmt="%Y-%m-%d %H:%M:%S",
         )
@@ -39,11 +47,18 @@ class ColoredFormatter(logging.Formatter):
 
     def format(self, record: logging.LogRecord) -> str:
         """Format one log record and apply its level color."""
+        setattr(record, "source", f"{record.filename}:{record.lineno}")
         message = super().format(record)
         if not self.use_colors:
             return message
 
-        color = LEVEL_COLORS.get(record.levelno, "")
+        color_override = getattr(record, "log_color", None)
+        if color_override is not None:
+            if not isinstance(color_override, str):
+                raise TypeError("log_color must be an ANSI color string")
+            color = color_override
+        else:
+            color = LEVEL_COLORS.get(record.levelno, "")
         return f"{color}{message}{RESET}" if color else message
 
 

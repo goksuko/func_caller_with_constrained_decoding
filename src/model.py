@@ -2,6 +2,7 @@
 
 import json
 from collections.abc import Sequence
+from functools import lru_cache
 from pathlib import Path
 from typing import Protocol
 
@@ -95,6 +96,7 @@ def create_codec(model: Model) -> TokenCodec:
     return TokenCodec(SdkTokenizerAdapter(model))
 
 
+@lru_cache(maxsize=1)
 def load_model() -> Model:
     """Load the configured SDK model behind the application boundary."""
     try:

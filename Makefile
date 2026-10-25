@@ -3,7 +3,20 @@ UV_PY = uv run python
 
 MYPY_FLAGS = --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
 
-LLM_CACHE = ~/goinfre/.llm_cache
+help:
+	@echo "Available commands:"
+	@echo "  make install      Install project dependencies"
+	@echo "  make run          Run the application"
+	@echo "  make run-offline  Run using the Hugging Face cache only"
+	@echo "  make debug        Run the application in debug mode"
+	@echo "  make test         Run the test suite"
+	@echo "  make pre-commit   Run all pre-commit hooks"
+	@echo "  make clean        Remove generated caches"
+	@echo "  make fclean       Remove generated caches and the virtual environment"
+	@echo "  make lint         Run standard linting and type checks"
+	@echo "  make lint-strict  Run strict linting and type checks"
+	@echo "  make all          Install dependencies and run the application"
+	@echo "  make re           Rebuild the environment and run the application"
 
 ifeq ($(OS),Windows_NT)
 define print_blue
@@ -29,9 +42,21 @@ run:
 	$(call print_blue,Running the application)
 	$(UV_PY) -m src
 
+run-offline:
+	$(call print_blue,Running with the Hugging Face cache only)
+ifeq ($(OS),Windows_NT)
+	set HF_HUB_OFFLINE=1&& $(UV_PY) -m src
+else
+	HF_HUB_OFFLINE=1 $(UV_PY) -m src
+endif
+
 debug:
 	$(call print_blue,Running the application in debug mode)
 	$(UV_PY) -m pdb -m src
+
+test:
+	$(call print_blue,Running tests)
+	uv run pytest
 
 pre-commit:
 	$(call print_blue,Running pre-commit hooks)
@@ -61,4 +86,4 @@ all: install run
 re: fclean all
 	$(call print_blue,Rebuild complete)
 
-.PHONY: all clean fclean re install run debug lint lint-strict pre-commit
+.PHONY: all clean fclean re install run run-offline debug test lint lint-strict pre-commit help
