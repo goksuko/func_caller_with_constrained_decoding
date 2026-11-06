@@ -1,5 +1,7 @@
 """Tests for per-prompt LLM error handling."""
 
+from collections.abc import Sequence
+
 from src.llm import _model_on_job
 from src.models import Attribute, FuncDef, PromptInput
 from src.token_codec import TokenCodec
@@ -20,13 +22,17 @@ class _UnknownFunctionModel:
         """Return a fake encoded prompt."""
         return _EncodedInput()
 
-    def decode(self, token_ids: list[int]) -> str:
+    def decode(self, token_ids: Sequence[int]) -> str:
         """Return text that cannot be a configured function name."""
         return "unknown function\n"
 
     def get_logits_from_input_ids(self, input_ids: list[int]) -> list[float]:
         """Return one deterministic token candidate."""
         return [1.0]
+
+    def get_path_to_vocab_file(self) -> str:
+        """Report that this fake model has no vocabulary file."""
+        raise NotImplementedError("The fake model has no vocabulary file.")
 
 
 class _Tokenizer:
@@ -35,7 +41,7 @@ class _Tokenizer:
     def encode(self, text: str) -> list[int]:
         return []
 
-    def decode(self, token_ids: list[int]) -> str:
+    def decode(self, token_ids: Sequence[int]) -> str:
         return "unknown function\n"
 
     def vocabulary(self) -> dict[str, int]:

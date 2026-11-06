@@ -39,11 +39,14 @@ class _FakeModel:
         self.encoded_texts.append(text)
         return _EncodedInput([])
 
-    def decode(self, token_ids: list[int]) -> str:
+    def decode(self, token_ids: Sequence[int]) -> str:
         return self._token_texts[token_ids[0]]
 
     def get_logits_from_input_ids(self, input_ids: list[int]) -> list[float]:
         return self._logits
+
+    def get_path_to_vocab_file(self) -> str:
+        raise NotImplementedError("The fake model has no vocabulary file.")
 
 
 class _SequenceModel(_FakeModel):

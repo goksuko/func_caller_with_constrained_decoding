@@ -1,4 +1,3 @@
-SRCS_DIR = src
 UV_PY = uv run python
 
 MYPY_FLAGS = --warn-return-any --warn-unused-ignores --ignore-missing-imports --disallow-untyped-defs --check-untyped-defs
@@ -64,22 +63,32 @@ pre-commit:
 
 clean:
 	$(call print_yellow,Cleaning up)
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -Command "Get-ChildItem -Path . -Directory -Recurse -Force | Where-Object { $$_.Name -in @('__pycache__', '.mypy_cache') } | Remove-Item -Recurse -Force; Remove-Item -Recurse -Force -ErrorAction SilentlyContinue .pytest_cache"
+else
 	find . -type d -name "__pycache__" -exec rm -rf {} +
 	find . -type d -name ".mypy_cache" -exec rm -rf {} +
 	rm -rf __pycache__ .mypy_cache .pytest_cache
+endif
 
 fclean: clean
+ifeq ($(OS),Windows_NT)
+	powershell -NoProfile -Command "Remove-Item -Recurse -Force -ErrorAction SilentlyContinue .venv"
+else
 	rm -rf .venv
+endif
 
 lint:
 	$(call print_blue,Linting the code)
-	$(UV_PY) -m flake8 $(SRCS_DIR)
-	$(UV_PY) -m mypy $(SRCS_DIR) $(MYPY_FLAGS)
+	$(UV_PY) -m flake8 .
+	$(UV_PY) -m pydocstyle --convention=pep257 src tests
+	$(UV_PY) -m mypy . $(MYPY_FLAGS)
 
 lint-strict:
 	$(call print_blue,Linting the code in strict mode)
-	$(UV_PY) -m flake8 $(SRCS_DIR)
-	$(UV_PY) -m mypy $(SRCS_DIR) --strict
+	$(UV_PY) -m flake8 .
+	$(UV_PY) -m pydocstyle --convention=pep257 src tests
+	$(UV_PY) -m mypy . --strict
 
 all: install run	
 

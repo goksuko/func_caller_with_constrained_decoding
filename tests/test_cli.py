@@ -2,14 +2,17 @@
 
 import re
 
-from src import main, parse_arguments
+from src import parse_arguments
 
 
 def test_parse_arguments_uses_default_paths() -> None:
     """Verify that argument defaults point to the project data files."""
     arguments = parse_arguments([])
 
-    assert arguments.functions_definition == "data/input/functions_definition.json"
+    assert (
+        arguments.functions_definition
+        == "data/input/functions_definition.json"
+    )
     assert arguments.input == "data/input/function_calling_tests.json"
     assert re.fullmatch(
         r"data/output/function_calls_\d{8}_\d{6}\.json",
