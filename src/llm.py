@@ -51,7 +51,7 @@ def _model_on_job(
         gen_func_name = from_prompt_to_func(
             model, codec, promptObject, func_defs
         )
-    except RuntimeError as error:
+    except (RuntimeError, ValueError) as error:
         logger.error("Function selection failed: %s", error)
         return {}
     logger.info(
@@ -104,9 +104,16 @@ def _super_intelligence_on_job(
     results = []
 
     for promptInput in programDB.inputs:
-        result = _model_on_job(
-            model, codec, promptInput, programDB.function_definitions
-        )
+        try:
+            result = _model_on_job(
+                model, codec, promptInput, programDB.function_definitions
+            )
+        except Exception:
+            logger.exception(
+                "Unexpected error while processing prompt: %s",
+                promptInput.prompt,
+            )
+            result = {}
         if result:
             results.append(result)
             logger.debug(
@@ -145,6 +152,9 @@ def _run_application(programDB: DataStore) -> int:
                 len(programDB.inputs),
             )
         return 0
+    except KeyboardInterrupt:
+        logger.error("Interrupted by user")
+        return 130
     except Exception:
         logger.exception("Application failed")
         return 1

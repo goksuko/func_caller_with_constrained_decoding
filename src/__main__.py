@@ -18,7 +18,10 @@ def main(args: Sequence[str] | None = None) -> int:
     )
     if parse_args_and_load_inputs(programDB, args):
         return 1
-    sleep(2)
+    try:
+        sleep(2)
+    except KeyboardInterrupt:
+        return 130
     return _run_application(programDB)
 
 
