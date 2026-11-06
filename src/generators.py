@@ -229,7 +229,7 @@ def _to_float(text: str) -> Optional[float]:
 
 
 def _is_number_prefix(text: str) -> bool:
-    """True if text can still grow into a valid number."""
+    """Return whether text can still grow into a valid number."""
     if not set(text) <= NUMBER_CHARS:
         return False
     if text.count(".") > 1 or text.count("-") > 1:

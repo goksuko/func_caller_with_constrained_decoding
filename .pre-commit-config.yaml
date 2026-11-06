@@ -31,6 +31,14 @@ repos:
         name: Lint with flake8
         additional_dependencies: [flake8-docstrings==1.7.0]
 
+  - repo: https://github.com/pycqa/pydocstyle
+    rev: 6.3.0
+    hooks:
+      - id: pydocstyle
+        name: Check docstrings (PEP 257)
+        args: [--convention=pep257]
+        additional_dependencies: [tomli] # pydocstyle needs it to read pyproject.toml
+
   - repo: https://github.com/pycqa/isort
     rev: 6.0.1
     hooks:

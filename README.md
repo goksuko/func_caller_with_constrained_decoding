@@ -59,7 +59,7 @@ I found out that I need to add numpy. Solution:
 uv add numpy
 ```
 
-## Commands I used
+## Some Commands I used
 
 ```bash
 uv run python -m src
@@ -73,6 +73,7 @@ uv run src
 uv run func-caller-with-constrained-decoding
 uv run pre-commit install
 uv run pre-commit run --all-files
+uv run pre-commit run pydocstyle --all-files
 ```
 
 ## Application flow

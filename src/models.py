@@ -41,6 +41,7 @@ class PromptDef(BaseModel):
 
 class DataStore(BaseModel):
     """Represent the data of the application."""
+
     model_config = ConfigDict(strict=True, arbitrary_types_allowed=True)
     arguments: Namespace = Field(default_factory=Namespace)
     inputs: list[PromptInput] = Field(default_factory=list)

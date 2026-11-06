@@ -15,7 +15,7 @@ from .validator import validate_function_call
 
 
 def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
-    """Writes the given results into the specified output file."""
+    """Write the given results into the specified output file."""
     try:
         output_path = Path(output_file)
         output_path.parent.mkdir(parents=True, exist_ok=True)
@@ -26,7 +26,7 @@ def _write_into(results: list[dict[str, Any]], output_file: str) -> None:
 
 
 def _load_model() -> Model:
-    """Loads and returns the Small_LLM_Model instance."""
+    """Load and return the Small_LLM_Model instance."""
     return load_model()
 
 
@@ -123,7 +123,7 @@ def _super_intelligence_on_job(
 
 
 def _run_application(programDB: DataStore) -> int:
-    """Runs the LLM application using the provided DataStore."""
+    """Run the LLM application using the provided DataStore."""
     try:
         model = _load_model()
         codec = create_codec(model)
