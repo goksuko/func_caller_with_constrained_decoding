@@ -34,6 +34,7 @@ def from_prompt_to_func(
 
     Args:
         model: The LLM model used to generate the function name.
+        codec: The token codec used to encode and decode text.
         promptObject: The input prompt containing the user's query.
         function_definitions: Available function definitions to choose from.
 
@@ -44,6 +45,7 @@ def from_prompt_to_func(
         RuntimeError: If the LLM cannot produce a valid continuation,
             or no function is selected within ``max_steps``.
     """
+    # Step 1: Give the model the available function choices and user request.
     function_options = [
         {"name": f.name, "parameters": f.parameters}
         for f in function_definitions
@@ -61,15 +63,15 @@ def from_prompt_to_func(
         "explanation."
     )
 
+    # Step 2: Start with no generated text and the decoder's initial state.
     progress = ""
     decoder = ConstrainedDecoder(codec, function_definitions)
     decoder_snapshot = decoder.initial_snapshot()
     for step in range(MAX_STEPS):
         logger.info("_____________ Step %d ________________", step + 1)
         logger.info("Progress so far: %s", progress)
-        # rather than asking for predicting candidates directly to the model,
-        # we use the constrained decoder
-        # to ensure only valid tokens are selected.
+        # Step 3: Score the next token, mask illegal continuations, and advance
+        # the decoder using the highest-scoring legal token.
         token, decoder_snapshot = _next_constrained_token(
             model,
             codec,
@@ -80,6 +82,8 @@ def from_prompt_to_func(
         progress += token
         logger.info("Selected constrained token: %r", token)
 
+        # Step 4: Check the decoder state after every token. A completed name
+        # needs its newline; PARAMETER_KEY signals that selection is finished.
         if decoder_snapshot.state == DecoderState.FUNCTION_TERMINATOR:
             continue
         if decoder_snapshot.state == DecoderState.PARAMETER_KEY:
@@ -88,6 +92,7 @@ def from_prompt_to_func(
                 raise RuntimeError("Decoder completed without a function")
             return _validate_function_selection(function.name, function_names)
 
+    # Step 5: If the token limit ran out, accept only an exact function name.
     return _validate_function_selection(progress, function_names)
 
 
@@ -99,10 +104,13 @@ def _next_constrained_token(
     prompt: str,
 ) -> tuple[str, DecoderSnapshot]:
     """Select and consume the highest-scoring legal token."""
+    # Encode the full context and get the model's next-token scores.
     input_ids = list(codec.encode(prompt))
     logits = model.get_logits_from_input_ids(input_ids)
+    # Keep only legal continuations, then choose the best-scoring token.
     masked_logits = decoder.mask_logits(logits, snapshot)
     token_id = max(range(len(masked_logits)), key=masked_logits.__getitem__)
+    # Decode the choice and update the immutable decoder snapshot.
     return codec.decode([token_id]), decoder.advance(snapshot, token_id)
 
 

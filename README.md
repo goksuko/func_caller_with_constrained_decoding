@@ -1,114 +1,89 @@
-## How I initiated the project?
-
-```bash
-uv init func_caller_with_constrained_decoding
-cd func_caller_with_constrained_decoding
-```
-
-This created pyproject.toml, a src/ (or flat) layout, README.md, and a .python-version file.
-
-```bash
-uv sync
-```
-
-`uv` creates/manages .venv automatically the first time when we run `uv sync` or `uv add`, using the Python version pinned in .python-version. No need to manually run `python -m venv`.
-
-This created uv.lock.
-
-```bash
-uv add pydantic
-uv add --dev flake8
-```
-
-This updated pyproject.toml (dependencies and [dependency-groups] dev), regenerated uv.lock, and installed into .venv.
-
-Because flake8 doesn't read pyproject.toml, I added a .flake8 file with settings.
-
-```bash
-[flake8]
-max-line-length = 100
-exclude = .venv,.git,__pycache__
-```
-
-Also added a pre-commit hook by:
-
-```bash
-uv add --dev pre-commit
-```
-
-and added rules to .pre-commit-config.yaml file. Later installed the hook by:
-
-```bash
-uv run pre-commit install
-```
-
-Later, I added this directory to git:
-
-```bash
-git init
-git add .
-git commit -m "Initial commit"
-git branch -M main
-git remote add origin https://github.com/goksuko/func_caller_with_constrained_decoding.git
-git push -u origin main
-```
-
-I found out that I need to add numpy. Solution:
-
-```bash
-uv add numpy
-```
-
-## Some Commands I used
-
-```bash
-uv run python -m src
-uv sync; uv run python -m src
-make run
-make run-offline
-make help
-make test
-make lint
-uv run src
-uv run func-caller-with-constrained-decoding
-uv run pre-commit install
-uv run pre-commit run --all-files
-uv run pre-commit run pydocstyle --all-files
-```
+> Project setup history, development commands, and tooling notes are in
+> [IMPLEMENTATION_NOTES.md](IMPLEMENTATION_NOTES.md).
 
 ## Application flow
 
 ```mermaid
 flowchart TD
-    A["Start<br/>python -m src or console script"] --> B["Parse CLI arguments"]
-    B --> C["Configure logging"]
-    C --> D["Load function definitions and input prompts"]
-    D --> E{"Initialization successful?"}
-    E -- No --> X["Log error and exit with status 1"]
-    E -- Yes --> F["Load the language model"]
-    F --> G["Create token codec"]
-    G --> H["Process each input prompt"]
-
-    H --> I["Build constrained decoding context"]
-    I --> J["Generate function name<br/>token by token"]
-    J --> K["Generate parameter values<br/>using constrained decoding"]
-    K --> L["Build function call"]
-    L --> M{"Function call valid?"}
-    M -- No --> N["Log failure and skip prompt"]
-    M -- Yes --> O["Add result to output list"]
-    N --> P{"More prompts?"}
-    O --> P
-    P -- Yes --> H
-    P -- No --> Q["Write results to output JSON"]
-    Q --> R["Report missed prompts if any"]
-    R --> S["Exit with status 0"]
+    Start(["Start<br/>python -m src"]) --> Args["Parse CLI arguments<br/>and configure logging"]
+    Args --> Load["Load function definitions<br/>and prompts from JSON"]
+    Load --> InitOK{"Inputs loaded<br/>successfully?"}
+    InitOK -- No --> InitError["Log initialization error"]
+    InitError --> ExitInit(["Exit with status 1"])
+    InitOK -- Yes --> Model["Load language model"]
+    Model --> Codec["Create TokenCodec<br/>from model tokenizer"]
+    Codec --> EachPrompt{"More prompts<br/>to process?"}
+    EachPrompt -- Yes --> Select["Select function<br/>with constrained decoding"]
+    Select --> Params["Generate declared parameters<br/>with constrained decoding"]
+    Params --> Validate["Validate function name,<br/>parameter keys, and value types"]
+    Validate --> Valid{"Function call<br/>valid?"}
+    Valid -- Yes --> Collect["Add result to output list"]
+    Valid -- No --> Skip["Log failure and skip prompt"]
+    Select -. "generation error" .-> Skip
+    Params -. "generation error" .-> Skip
+    Collect --> EachPrompt
+    Skip --> EachPrompt
+    EachPrompt -- No --> Write["Write results to output JSON"]
+    Write --> Complete{"All prompts<br/>produced results?"}
+    Complete -- No --> Missed["Report missed prompts"]
+    Complete -- Yes --> Success(["Exit with status 0"])
+    Missed --> Success
+    Model -. "startup or runtime error" .-> AppError["Log application error"]
+    Write -. "write error" .-> AppError
+    AppError --> ExitApp(["Exit with status 1"])
 ```
+
+### Function selection with constrained decoding
+
+For each prompt, the generator includes the available function names and their
+parameters in the prompt. The decoder masks tokens that cannot continue a
+valid function name. Selection normally returns after the name and its newline
+terminator; if the 10-token limit is reached first, the generated text is
+instead accepted only if it exactly matches an available function name.
+
+```mermaid
+flowchart TD
+    Start(["Start function selection"]) --> Build["Build prompt with function names,<br/>parameters, and user request"]
+    Build --> Init["Create ConstrainedDecoder,<br/>initial snapshot, and empty progress"]
+    Init --> Budget{"Fewer than 10<br/>tokens generated?"}
+    Budget -- Yes --> Step["Encode prompt plus generated text"]
+    Step --> Logits["Ask model for next-token logits"]
+    Logits --> Allowed["Get token IDs allowed by<br/>current decoder state"]
+    Allowed --> Mask["Mask disallowed logits<br/>with negative infinity"]
+    Mask --> Choose["Select highest-scoring<br/>legal token"]
+    Choose --> Decode["Decode token, append to progress,<br/>and advance snapshot"]
+    Decode --> State{"Check decoder state<br/>after this token"}
+    State -- "PARAMETER_KEY" --> Return["Return selected function name"]
+    State -- "FUNCTION_TERMINATOR" --> Terminator["Name is complete;<br/>newline still needs generation"]
+    State -- "FUNCTION_NAME" --> Continue["Name is still being generated"]
+    Terminator --> Budget
+    Continue --> Budget
+    Budget -- No --> Check["Validate progress against<br/>available function names"]
+    Check --> Match{"Exact function<br/>name found?"}
+    Match -- Yes --> FallbackReturn["Return exact matching name"]
+    Match -- No --> Failed(["Selection fails"])
+    Return --> Done(["Function selected"])
+    FallbackReturn --> Done
+    Mask -. "No legal IDs or invalid logits" .-> Failed
+```
+
+In `FUNCTION_NAME`, allowed IDs are token-prefix continuations of the available
+names. A complete name moves to `FUNCTION_TERMINATOR` only when no longer
+function name shares that token prefix. The terminator state allows a token
+containing a newline; consuming it moves the decoder to `PARAMETER_KEY`, which
+signals normal completion. If the step limit is reached before that transition,
+the fallback checks only whether the accumulated text exactly matches a name;
+it can therefore accept a name without consuming the newline. Since this
+fallback does not repeat the decoder's longer-prefix check, it can also accept
+a shorter exact name that shares a prefix with a longer available name.
 
 ### Constrained decoder state machine
 
 The decoder restricts the model to tokens that are valid for the current
 state. Function selection returns when the decoder reaches `PARAMETER_KEY`;
 parameter generation then continues from a `PARAMETER_VALUE` snapshot.
+If a state has no legal continuation, the decoder raises `DecoderError` rather
+than transitioning to `INVALID`.
 
 ```mermaid
 stateDiagram-v2
@@ -129,10 +104,9 @@ stateDiagram-v2
     OBJECT_TERMINATION --> COMPLETE: Consume closing brace
     COMPLETE --> [*]
 
-    FUNCTION_NAME --> INVALID: No legal continuation
-    PARAMETER_KEY --> INVALID: No legal continuation
-    PARAMETER_VALUE --> INVALID: Invalid value continuation
-    INVALID --> [*]
+    FUNCTION_NAME --> [*]: No legal continuation (DecoderError)
+    PARAMETER_KEY --> [*]: No legal continuation (DecoderError)
+    PARAMETER_VALUE --> [*]: No legal continuation (DecoderError)
 ```
 
 ### What enables constrained decoding?
@@ -193,6 +167,29 @@ The main changes are:
 - Immutable `DecoderSnapshot` values make each transition explicit and allow
   function names, parameter keys, values, separators, and object termination
   to be validated independently.
+
+## Design Patterns and Related Techniques
+
+- **Adapter:** [`SdkModelAdapter`](src/model.py) and
+  [`SdkTokenizerAdapter`](src/model.py) translate the SDK model API into the
+  application-facing `Model` and `Tokenizer` protocols.
+- **Finite-state machine:** [`ConstrainedDecoder`](src/decoder.py) uses
+  `DecoderState` to determine legal token continuations and advances by
+  returning immutable [`DecoderSnapshot`](src/decoder.py) values. This is a
+  centralized state machine rather than the classic State pattern with a
+  separate class for each state.
+- **Dependency injection (strategy-like model abstraction):** generation
+  functions receive a `Model` and `TokenCodec` instead of constructing the SDK
+  model themselves. This lets tests provide substitutes such as `_FakeModel`
+  in [`test_generators.py`](tests/test_generators.py).
+- **Simple factory:** [`create_codec`](src/model.py) assembles the SDK-backed
+  tokenizer adapter and `TokenCodec`.
+- **Validated data models:** [`PromptInput`, `FuncDef`, and `DataStore`](src/models.py)
+  provide structured data between input loading and application processing.
+
+The project also uses caching as an implementation technique: `TokenCodec`
+caches text encodings, and `load_model` caches the loaded model per process.
+These are useful optimizations, rather than separate design patterns.
 
 ### Tokens, token IDs, and the model interface
 
@@ -261,30 +258,4 @@ files are already cached, offline mode prevents network requests:
 ```powershell
 $env:HF_HUB_OFFLINE = "1"
 uv run python -m src
-```
-
-## I added isort in the prehook by the commands below
-
-```bash
-uv add --dev isort
-uv run pre-commit install
-uv run pre-commit run --all-files
-```
-
-#### added inside .pre-commit-config.yaml
-
-```bash
-  - repo: https://github.com/pycqa/isort
-    rev: 6.0.1
-    hooks:
-      - id: isort
-        name: Sort imports with isort
-```
-
-##### and then run
-
-```bash
-uv sync
-uv run pre-commit install
-uv run pre-commit run --all-files
 ```
